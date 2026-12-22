@@ -77,7 +77,7 @@ function makeShared() {
 
 // ---------------------------------------------------------------- scene parts
 let stars, nebulae = [], planet, planetRing, border;
-let wallMat, domeMat, doors = [];
+let wallMat, domeMat, doors = [], padFrame, padSolid;
 let station, bubble, bubbleRing, coreRing, padGroup, padDisc, padRing, padProgress, moduleSpin = [];
 let playerG, flame, shieldMesh, droneG;
 let inst = {};
@@ -178,6 +178,11 @@ function buildStatic() {
   playerG.userData.body = body;
   playerG.userData.legs = legs;
   playerG.userData.arms = arms;
+  const hammer = new THREE.Group(); hammer.position.set(0, -15, 0);
+  const handle = mesh(G.box, lam('#b07a45'), 0, 0, 8); handle.scale.set(2.6, 2.6, 18);
+  const head = mesh(G.box, M.grey, 0, 0, 17); head.scale.set(11, 6.5, 6.5);
+  hammer.add(handle, head); arms[1].add(hammer);
+  playerG.userData.hammer = hammer;
   shieldMesh = mesh(G.sphere, basic('#8cbeff', { transparent: true, opacity: 0.22, depthWrite: false }), 0, 22, 0);
   shieldMesh.scale.setScalar(30);
   playerG.add(shieldMesh);
@@ -236,7 +241,9 @@ function buildStatic() {
   padRing.rotation.x = Math.PI / 2;
   padProgress = mesh(new THREE.BufferGeometry(), basic('#7ee58a', { side: THREE.DoubleSide }), 0, 3, 0);
   padProgress.rotation.x = -Math.PI / 2;
-  padGroup.add(padDisc, padRing, padProgress);
+  padFrame = mesh(new THREE.CylinderGeometry(30, 30, 1, 10, 3, true), basic('#ffd84d', { wireframe: true }));
+  padSolid = mesh(new THREE.CylinderGeometry(26, 26, 1, 20), lam('#ffffff', { transparent: true, opacity: 0.8 }));
+  padGroup.add(padDisc, padRing, padProgress, padFrame, padSolid);
   scene.add(padGroup);
 }
 
@@ -283,46 +290,40 @@ function moduleMesh(m) {
 function rebuildStation(D) {
   station.clear();
   moduleSpin = [];
-  // walk-in core: floor, low hull with a gap for the airlock (towards -z), glass roof
-  const GAP = 0.36, WH = 26;
-  const hull = mesh(G.cyl, M.white, 0, -10, 0); hull.scale.set(90, 16, 90);
-  const hub = mesh(G.cyl, M.grey, 0, -22, 0); hub.scale.set(60, 10, 60);
-  const floor = mesh(new THREE.CircleGeometry(79, 48), lam('#d5deef'), 0, -1.6, 0); floor.rotation.x = -Math.PI / 2;
-  const stripe = mesh(new THREE.RingGeometry(47, 53, 48), lam('#ffb59a'), 0, -1.3, 0); stripe.rotation.x = -Math.PI / 2;
-  const mat2 = mesh(new THREE.PlaneGeometry(30, 30), lam('#d5deef'), 0, -1.6, -92); mat2.rotation.x = -Math.PI / 2;
-  const arrow = mesh(new THREE.CircleGeometry(9, 3), lam('#7ee58a', { emissive: '#1d6a2a' }), 0, -1.2, -62);
-  arrow.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+  // the whole deck under the air bubble is the station: floor, low rim wall, eight wide gates
+  const R = D.bubbleR, GATES = 8, GAP = 0.21, WH = 22, seg = TAU / GATES;
+  const hull = mesh(G.cyl, M.white, 0, -10, 0); hull.scale.set(R + 8, 16, R + 8);
+  const hub = mesh(G.cyl, M.grey, 0, -22, 0); hub.scale.set(R * 0.7, 10, R * 0.7);
+  const floor = mesh(new THREE.CircleGeometry(R + 2, 64), lam('#c9d4ea'), 0, -1.8, 0); floor.rotation.x = -Math.PI / 2;
+  const inner = mesh(new THREE.CircleGeometry(84, 48), lam('#dfe6f5'), 0, -1.5, 0); inner.rotation.x = -Math.PI / 2;
+  const stripe = mesh(new THREE.RingGeometry(47, 53, 48), lam('#ffb59a'), 0, -1.2, 0); stripe.rotation.x = -Math.PI / 2;
+  const edge = mesh(new THREE.RingGeometry(84, 88, 48), lam('#ff8a5c'), 0, -1.3, 0); edge.rotation.x = -Math.PI / 2;
+  station.add(hull, hub, floor, inner, stripe, edge);
   wallMat = lam('#f4f6fb', { side: THREE.DoubleSide, transparent: true });
-  const wOut = mesh(new THREE.CylinderGeometry(86, 86, WH, 56, 1, true, Math.PI + GAP, TAU - 2 * GAP), wallMat, 0, WH / 2 - 2, 0);
-  const wIn = mesh(new THREE.CylinderGeometry(79, 79, WH, 56, 1, true, Math.PI + GAP, TAU - 2 * GAP), wallMat, 0, WH / 2 - 2, 0);
-  const wTop = mesh(new THREE.RingGeometry(79, 86, 56, 1, Math.PI / 2 + GAP, TAU - 2 * GAP), lam('#ff8a5c', { side: THREE.DoubleSide }), 0, WH - 2, 0);
-  wTop.rotation.x = -Math.PI / 2;
-  domeMat = lam('#9be8ff', { transparent: true, opacity: 0.4, depthWrite: false });
-  const dome = mesh(new THREE.SphereGeometry(86, 40, 14, 0, TAU, 0, Math.PI / 2), domeMat, 0, WH - 2, 0);
-  dome.scale.y = 0.5; dome.renderOrder = 2;
-  station.add(hull, hub, floor, stripe, mat2, arrow, wOut, wIn, wTop, dome);
-
-  // airlock: two side walls, two frames, and doors that slide open
-  for (const sx of [-29, 29]) {
-    const w = mesh(G.box, M.orange, sx, WH / 2 - 2, -91); w.scale.set(6, WH, 26);
-    station.add(w);
-  }
+  const topMat = lam('#ff8a5c', { side: THREE.DoubleSide });
   doors = [];
-  for (const z of [-79, -103]) {
-    for (const sx of [-29, 29]) {
-      const post = mesh(G.box, M.grey, sx, 26, z); post.scale.set(7, 58, 7); station.add(post);
+  for (let i = 0; i < GATES; i++) {
+    const c = (i + 0.5) * seg, h = seg / 2 - GAP;
+    for (const r of [R - 4, R + 4]) {
+      station.add(mesh(new THREE.CylinderGeometry(r, r, WH, 10, 1, true, Math.PI / 2 - c - h, 2 * h), wallMat, 0, WH / 2 - 2, 0));
     }
-    const beam = mesh(G.box, M.grey, 0, 57, z); beam.scale.set(65, 7, 7);
-    const lamp = mesh(G.sphereLo, basic('#7ee58a'), 0, 63, z); lamp.scale.setScalar(4);
-    station.add(beam, lamp);
-    const pair = [];
-    for (const sx of [-1, 1]) {
-      const d = mesh(G.box, lam('#6fd8ff', { transparent: true, opacity: 0.7, emissive: '#0b5a78' }), sx * 13, 26, z);
-      d.scale.set(26, 54, 3);
-      d.userData.sx = sx;
-      pair.push(d); station.add(d);
+    const top = mesh(new THREE.RingGeometry(R - 4, R + 4, 10, 1, -c - h, 2 * h), topMat, 0, WH - 2, 0);
+    top.rotation.x = -Math.PI / 2;
+    station.add(top);
+    // gate: two posts with lamps, a green mat on the floor and a soft force field
+    const g = i * seg;
+    for (const s2 of [-1, 1]) {
+      const a = g + s2 * GAP;
+      const post = mesh(G.cyl, M.grey, Math.cos(a) * R, 20, Math.sin(a) * R); post.scale.set(6, 46, 6);
+      const lamp = mesh(G.sphereLo, basic('#7ee58a'), Math.cos(a) * R, 46, Math.sin(a) * R); lamp.scale.setScalar(5.5);
+      station.add(post, lamp);
     }
-    doors.push({ z, pair, lamp });
+    const mat3 = mesh(new THREE.RingGeometry(R - 16, R + 16, 8, 1, -g - GAP + 0.03, 2 * GAP - 0.06), lam('#7ee58a', { emissive: '#1d6a2a' }), 0, -1.1, 0);
+    mat3.rotation.x = -Math.PI / 2;
+    const fm = basic('#7ee58a', { transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+    const field = mesh(new THREE.CylinderGeometry(R, R, 40, 8, 1, true, Math.PI / 2 - g - GAP, 2 * GAP), fm, 0, 20, 0);
+    station.add(mat3, field);
+    doors.push({ x: Math.cos(g) * R, z: Math.sin(g) * R, fm });
   }
 
   // inside: console in the middle and a few things along the wall
@@ -348,11 +349,11 @@ function rebuildStation(D) {
   }
 
   coreRing = new THREE.Group();
-  coreRing.position.y = -14;
-  const outer = mesh(new THREE.TorusGeometry(95, 3.2, 6, 56), M.grey); outer.rotation.x = Math.PI / 2; coreRing.add(outer);
+  coreRing.position.y = -12;
+  const outer = mesh(new THREE.TorusGeometry(R + 16, 3.2, 6, 72), M.grey); outer.rotation.x = Math.PI / 2; coreRing.add(outer);
   for (let i = 0; i < 6; i++) {
     const a = i * TAU / 6;
-    const w = mesh(G.sphereLo, M.cyan, Math.cos(a) * 95, 0, Math.sin(a) * 95); w.scale.setScalar(6.5); coreRing.add(w);
+    const w = mesh(G.sphereLo, M.cyan, Math.cos(a) * (R + 16), 0, Math.sin(a) * (R + 16)); w.scale.setScalar(6.5); coreRing.add(w);
   }
   station.add(coreRing);
 
@@ -440,6 +441,14 @@ function updatePad(D) {
   padDisc.material.opacity = ready ? 0.34 : 0.18;
   padRing.material.color.set(ready ? '#7ee58a' : '#ffffff');
   padRing.rotation.z = D.time * 0.6;
+  // the module grows inside a scaffold while material is delivered
+  const prog = need ? got / need : 0, busy = D.player.buildT > 0;
+  padFrame.visible = padSolid.visible = prog > 0;
+  const fh = 10 + 40 * prog, sh2 = Math.max(1, 34 * prog);
+  padFrame.scale.y = fh; padFrame.position.y = fh / 2;
+  padFrame.rotation.y = D.time * 0.5;
+  padSolid.scale.set(1, sh2, 1); padSolid.position.y = sh2 / 2 + (busy ? Math.abs(Math.sin(D.time * 22)) * 1.5 : 0);
+  padSolid.material.color.set(n.m.color);
   const key = got + '/' + need;
   if (key !== padKey) {
     padKey = key;
@@ -462,7 +471,7 @@ function render(D) {
   if (!ok) return;
   resize(D);
   if (D.worldId !== worldId) { rebuildWorld(D); stationKey = ''; }
-  const key = D.S.sector + ':' + D.S.modules.length;
+  const key = D.S.sector + ':' + D.S.modules.length + ':' + D.bubbleR;
   if (key !== stationKey) { stationKey = key; rebuildStation(D); }
   const t = D.time;
 
@@ -485,15 +494,12 @@ function render(D) {
   if (coreRing) coreRing.rotation.y = t * 0.25;
   // roof and hull turn see-through while the astronaut is inside; doors open as they come near
   const wk = D.player.walkK || 0;
-  if (domeMat) domeMat.opacity = 0.42 - 0.36 * wk;
-  if (wallMat) wallMat.opacity = 1 - 0.45 * wk;
+  if (wallMat) wallMat.opacity = 1 - 0.4 * wk;
+  bubbleRing.visible = false;
   for (const d of doors) {
-    const near = Math.hypot(D.player.x, D.player.y - d.z);
-    const open = D.mode === 'cut' ? 0 : Math.min(1, Math.max(0, (78 - near) / 36));
-    for (const q of d.pair) q.position.x = q.userData.sx * (13 + 25 * open);
-    d.lamp.material.color.set(open > 0.5 ? '#7ee58a' : '#ffb347');
+    const near = Math.hypot(D.player.x - d.x, D.player.y - d.z);
+    d.fm.opacity = 0.28 * Math.min(1, Math.max(0, (near - 40) / 70)) * (0.8 + 0.2 * Math.sin(t * 3));
   }
-  for (const s of moduleSpin) s.o.rotation.y = t * s.speed;
   updatePad(D);
 
   // items
@@ -558,6 +564,12 @@ function render(D) {
   const { legs, arms } = playerG.userData;
   legs[0].rotation.x = swing; legs[1].rotation.x = -swing;
   arms[0].rotation.x = -0.5 * (1 - wk) - swing * 0.8; arms[1].rotation.x = -0.5 * (1 - wk) + swing * 0.8;
+  const building = p.buildT > 0;
+  playerG.userData.hammer.visible = building;
+  if (building) {
+    arms[1].rotation.x = -1.5 + Math.sin(t * 22) * 0.75;       // hammering
+    playerG.position.y += Math.abs(Math.sin(t * 22)) * 1.5;
+  }
   const body = playerG.userData.body;
   body.scale.set(0.82 * (1 + 0.14 * p.pop), 0.82 * (1 - 0.14 * p.pop), 0.82 * (1 + 0.14 * p.pop));
   flame.visible = p.thrust && D.mode === 'play';

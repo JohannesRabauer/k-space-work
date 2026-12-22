@@ -14,7 +14,7 @@ Ein Top-down-Weltraumspiel für Browser, Handy und PC: Baue deine Raumstation au
 - Ränge, Missionen und Erfolge belohnen am Anfang oft und später seltener, dafür größer.
 - Kombos beim schnellen Sammeln, seltene Fundstücke in Geschenken und ein Sammelalbum.
 - Jeder neue Sektor kostet mehr, bringt neue Gegner und einen Münzbonus.
-- 3D-Ansicht mit schräger Kamera (in den Einstellungen abschaltbar). Die Station ist begehbar: durch die Schleuse geht es zu Fuß hinein und wieder hinaus.
+- 3D-Ansicht mit schräger Kamera (in den Einstellungen abschaltbar). Die ganze Fläche unter der Luftblase ist die Station: Durch acht Eingänge geht es zu Fuß hinein und wieder hinaus.
 
 Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
 

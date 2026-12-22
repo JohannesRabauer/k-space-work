@@ -192,29 +192,28 @@ function padPos(i) {
   const a = Math.PI / 2 + i * TAU / MODULES.length;
   return { x: Math.cos(a) * 125, y: Math.sin(a) * 125 };
 }
-// The station can be walked into. All numbers are for the astronaut's centre:
-// RI = room, RO = outside of the hull, CW = half width of the airlock, TW = outside of the airlock walls
-const ST = { RI: 66, RO: 97, CW: 15, TW: 43, TEND: 111, PILLAR: 27 };
-const inAirlock = (x, y) => y < 0 && Math.abs(x) <= ST.CW + 0.5 && Math.hypot(x, y) < ST.TEND;
-const inStation = (x, y) => Math.hypot(x, y) <= ST.RI + 0.5 || inAirlock(x, y);
+// The whole deck under the air bubble is the station and is walked on. Its rim is a low wall
+// with eight wide gates. All numbers are for the astronaut's centre.
+const ST = { GATES: 8, GATE_HALF: 0.21, RIM: 13, PILLAR: 27 };
+const inStation = (x, y) => Math.hypot(x, y) <= bubbleR();
 
-function collideStation(px, py) {
+function collideStation(px, py, dt, moving) {
   let x = player.x, y = player.y;
-  const d = Math.hypot(x, y), pd = Math.hypot(px, py);
-  const wasLock = py < 0 && Math.abs(px) <= ST.CW + 0.5 && pd < ST.TEND + 1;
+  const R = bubbleR(), d = Math.hypot(x, y);
   if (d < ST.PILLAR) {                                   // the console in the middle
     if (d < 0.01) { x = 0; y = -ST.PILLAR; } else { x *= ST.PILLAR / d; y *= ST.PILLAR / d; }
-  } else if (y < 0 && Math.abs(x) <= ST.CW && d < ST.TEND) {
-    // free way through the airlock
-  } else if (d > ST.RI && d < ST.RO) {                   // hull
-    if (wasLock && pd > ST.RI - 3) x = clamp(x, -ST.CW, ST.CW);
-    else { const r = pd <= (ST.RI + ST.RO) / 2 ? ST.RI : ST.RO; x *= r / d; y *= r / d; }
-  } else if (y < 0 && y > -ST.TEND && Math.abs(x) < ST.TW && d >= ST.RO) {   // airlock walls
-    if (wasLock) x = clamp(x, -ST.CW, ST.CW);
-    else if (py <= -ST.TEND) y = -ST.TEND;
-    else x = (x < 0 ? -1 : 1) * ST.TW;
+  } else if (Math.abs(d - R) < ST.RIM) {
+    const seg = TAU / ST.GATES, a = Math.atan2(y, x);
+    const rel = a - Math.round(a / seg) * seg;           // angle to the nearest gate
+    const over = Math.abs(rel) - ST.GATE_HALF;
+    if (over > 0) {
+      // wall: stay on the side we came from and slide along it towards the gate
+      const r = Math.hypot(px, py) <= R ? R - ST.RIM : R + ST.RIM;
+      const na = a - Math.sign(rel) * (moving ? Math.min(over, dt * 1.1) : 0);
+      x = Math.cos(na) * r; y = Math.sin(na) * r;
+    }
   }
-  if (x !== player.x || y !== player.y) { player.vx *= 0.6; player.vy *= 0.6; player.x = x; player.y = y; }
+  if (x !== player.x || y !== player.y) { player.x = x; player.y = y; }
 }
 
 function nextModule() {
@@ -249,7 +248,7 @@ const keys = {};
 let joy = null;
 
 function resetPlayer() {
-  player = { x: 0, y: -40, vx: 0, vy: 0, ang: -Math.PI / 2, walk: true, walkK: 1, walkT: 0, o2: maxO2(), inv: 0, shield: S.up.shield, thrust: false, pop: 0 };
+  player = { x: 0, y: -40, vx: 0, vy: 0, ang: -Math.PI / 2, walk: true, walkK: 1, walkT: 0, buildT: 0, o2: maxO2(), inv: 0, shield: S.up.shield, thrust: false, pop: 0 };
   cam = { x: player.x, y: player.y };
   combo = 0;
 }
@@ -926,6 +925,15 @@ function updatePad(dt) {
         S.mats[id]--; S.pad[id] = (S.pad[id] || 0) + 1; moved = true;
         fx.push({ type: 'beam', sx: 0, sy: 0, tx: pos.x, ty: pos.y, icon: MATS[id].icon, t: 0, life: 0.22 });
         beep(400 + (S.pad[id] / cost[id]) * 500, 0.04, 'square', 0.03);
+        // building: the astronaut turns to the site and hammers, sparks fly
+        if (player.buildT <= 0) beep(180, 0.08, 'triangle', 0.05);
+        player.buildT = 0.45;
+        const bd = dist(player.x, player.y, pos.x, pos.y);
+        if (bd > 6 && Math.hypot(player.vx, player.vy) < 40) player.ang = Math.atan2(pos.y - player.y, pos.x - player.x);
+        if (Math.random() < 0.6) {
+          if (parts.length > 320) parts.shift();
+          parts.push({ x: pos.x + rand(-22, 22), y: pos.y + rand(-22, 22), vx: rand(-70, 70), vy: rand(-70, 70), t: 0, life: 0.4, size: rand(2, 4.5), color: Math.random() < 0.5 ? '#ffe27a' : '#ffffff' });
+        }
       }
     } else {
       missing.push(need + ' ' + MATS[id].icon);
@@ -958,15 +966,13 @@ function update(dt) {
   // light gliding outside: quick response while steering, slow drift after letting go. On foot: direct.
   const k = lerp(moving ? 5.5 : 1.5, 16, wk);
   const f = 1 - Math.exp(-k * dt);
-  const sv = sp * lerp(1, Math.min(1, 135 / sp), wk);
+  const sv = sp * lerp(1, Math.min(1, 210 / sp), wk);
   player.vx += (inp.x * sv - player.vx) * f;
   player.vy += (inp.y * sv - player.vy) * f;
   const px0 = player.x, py0 = player.y;
   let mx = player.vx * dt, my = player.vy * dt;
-  // a little help to hit the narrow airlock
-  if (Math.abs(inp.y) > 0.3 && Math.abs(player.x) < 55 && player.y < -45 && player.y > -155) mx -= player.x * Math.min(1, dt * 5);
   player.x += mx; player.y += my;
-  collideStation(px0, py0);
+  collideStation(px0, py0, dt, moving);
   const moved = Math.hypot(player.x - px0, player.y - py0);
   player.walkT += moved * wk;
   S.stats.dist += moved;
@@ -978,6 +984,7 @@ function update(dt) {
     player.ang += d * Math.min(1, dt * 10);
   }
   player.inv = Math.max(0, player.inv - dt);
+  player.buildT = Math.max(0, player.buildT - dt);
   player.pop = Math.max(0, player.pop - dt / 0.18);
 
   if (player.thrust) {
@@ -1405,9 +1412,19 @@ function drawStation(br) {
   g.addColorStop(1, 'rgba(160,235,255,0.34)');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(0, 0, br, 0, TAU); ctx.fill();
-  ctx.strokeStyle = 'rgba(200,245,255,0.75)'; ctx.lineWidth = 3;
-  ctx.setLineDash([14, 10]); ctx.lineDashOffset = -time * 14;
-  ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(213,222,239,0.20)';
+  ctx.beginPath(); ctx.arc(0, 0, br, 0, TAU); ctx.fill();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < ST.GATES; i++) {
+    const c = (i + 0.5) * TAU / ST.GATES, h = TAU / ST.GATES / 2 - ST.GATE_HALF;
+    ctx.strokeStyle = INK; ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.arc(0, 0, br, c - h, c + h); ctx.stroke();
+    ctx.strokeStyle = '#f4f6fb'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(0, 0, br, c - h, c + h); ctx.stroke();
+    const g = i * TAU / ST.GATES;
+    ctx.strokeStyle = 'rgba(126,229,138,0.75)'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, br, g - ST.GATE_HALF + 0.05, g + ST.GATE_HALF - 0.05); ctx.stroke();
+  }
   // glints sliding along the bubble edge
   ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
   for (let i = 0; i < 2; i++) {
@@ -1439,26 +1456,11 @@ function drawStation(br) {
     ctx.beginPath(); ctx.arc(p.x + 22, p.y - 22, 4, 0, TAU); ctx.fill();
   });
 
-  // walk-in core: floor, hull with the airlock gap at the top, console in the middle
-  ctx.fillStyle = 'rgba(8,12,40,0.3)';
-  ctx.beginPath(); ctx.arc(5, 7, 88, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#dfe6f5';
-  ctx.beginPath(); ctx.arc(0, 0, 84, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#dfe6f5'; ctx.fillRect(-26, -106, 52, 30);
+  // open hub in the middle of the deck
+  ctx.fillStyle = '#dfe6f5'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, 84, 0, TAU); ctx.fill(); ctx.stroke();
   ctx.strokeStyle = '#ffb59a'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.stroke();
-  const gap = 0.34;
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = INK; ctx.lineWidth = 13;
-  ctx.beginPath(); ctx.arc(0, 0, 82, -Math.PI / 2 + gap, -Math.PI / 2 - gap + TAU); ctx.stroke();
-  ctx.strokeStyle = '#f4f6fb'; ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.arc(0, 0, 82, -Math.PI / 2 + gap, -Math.PI / 2 - gap + TAU); ctx.stroke();
-  for (const sx of [-29, 29]) {
-    ctx.strokeStyle = INK; ctx.lineWidth = 11;
-    ctx.beginPath(); ctx.moveTo(sx, -76); ctx.lineTo(sx, -104); ctx.stroke();
-    ctx.strokeStyle = '#ff8a5c'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(sx, -76); ctx.lineTo(sx, -104); ctx.stroke();
-  }
   for (let i = 0; i < 6; i++) {
     const a = i * TAU / 6 + time * 0.25;
     ctx.fillStyle = '#6fd8ff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
@@ -1690,6 +1692,13 @@ function drawWorld() {
       ctx.scale(1 + 0.2 * player.pop, 1 - 0.12 * player.pop);       // squash and stretch on every pickup
       drawAstronaut(player.thrust && mode === 'play', player.shield > 0);
       ctx.restore();
+      if (player.buildT > 0) {
+        ctx.save();
+        ctx.translate(player.x + 14, player.y - 24);
+        ctx.rotate(-0.6 + Math.sin(time * 22) * 0.6);
+        emoji('🔨', 0, -6, 20);
+        ctx.restore();
+      }
     }
     if (combo >= 3 && mode === 'play') {
       const pulse = 1 + player.pop * 0.3;
