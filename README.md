@@ -1,0 +1,29 @@
+# K-Space-Work
+
+Ein Top-down-Weltraumspiel für Browser, Handy und PC: Baue deine Raumstation aus, fliege ins All, sammle Material und komm zurück, bevor der Sauerstoff ausgeht.
+
+**Spielen:** https://johannesrabauer.github.io/k-space-work/
+
+## So funktioniert es
+
+- Gesammeltes Material landet sofort im Lager der Station.
+- Im Lager kannst du Funde anschauen und aussortieren. Aussortiertes wird zu Münzen für Verbesserungen.
+- Auf der markierten Baustelle baust du mit Material das nächste Modul.
+- Ist der Sauerstoff leer, bringt dich die Rettungsrakete ins Weltraum-Krankenhaus und danach zurück zur Station.
+- Ist das Sprungtor gebaut, geht es in den nächsten Sektor.
+
+Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
+
+## Lokal starten
+
+Das Spiel besteht nur aus statischen Dateien, ohne Build-Schritt:
+
+```
+python -m http.server 8765
+```
+
+Dann http://localhost:8765 öffnen.
+
+## Deployment
+
+Jeder Push auf `main` veröffentlicht das Spiel automatisch über GitHub Actions auf GitHub Pages (`.github/workflows/pages.yml`).

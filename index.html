@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1030">
+<title>K-Space-Work</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" hidden>
+  <div id="topbar">
+    <div id="o2wrap">
+      <span id="o2icon">O₂</span>
+      <div id="o2bar"><div id="o2fill"></div></div>
+      <span id="o2text"></span>
+    </div>
+    <div id="stats">
+      <span id="credits"></span>
+      <span id="sectorLabel"></span>
+    </div>
+  </div>
+  <div id="matbar"></div>
+  <div id="buttons">
+    <button id="btnStorage" type="button">📦<span id="badge" hidden></span></button>
+    <button id="btnUpgrades" type="button">⬆️</button>
+    <button id="btnSettings" type="button">⚙️</button>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<div id="modal" class="overlay" hidden>
+  <div class="card">
+    <header>
+      <h2 id="modalTitle"></h2>
+      <button id="modalClose" type="button">✕</button>
+    </header>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script src="src/i18n.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
