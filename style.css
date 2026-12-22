@@ -328,3 +328,5 @@ p.big { font-size: 22px; font-weight: 800; }
 }
 .setrow { flex-wrap: wrap; }
 .setrow .grp { flex-wrap: wrap; justify-content: flex-end; }
+
+canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: none; background: #070a1c; }
