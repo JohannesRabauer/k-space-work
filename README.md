@@ -11,6 +11,9 @@ Ein Top-down-Weltraumspiel für Browser, Handy und PC: Baue deine Raumstation au
 - Auf der markierten Baustelle baust du mit Material das nächste Modul.
 - Ist der Sauerstoff leer, bringt dich die Rettungsrakete ins Weltraum-Krankenhaus und danach zurück zur Station.
 - Ist das Sprungtor gebaut, geht es in den nächsten Sektor.
+- Ränge, Missionen und Erfolge belohnen am Anfang oft und später seltener, dafür größer.
+- Kombos beim schnellen Sammeln, seltene Fundstücke in Geschenken und ein Sammelalbum.
+- Jeder neue Sektor kostet mehr, bringt neue Gegner und einen Münzbonus.
 
 Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
 

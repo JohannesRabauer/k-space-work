@@ -243,3 +243,88 @@ canvas#game {
 .howto li span:first-child { font-size: 24px; flex: none; width: 32px; text-align: center; }
 .center { text-align: center; }
 .bigico { font-size: 54px; text-align: center; margin: 4px 0; }
+
+/* ---- rank, missions, progress bars ---- */
+#stats { align-items: center; }
+#rank { display: inline-flex; align-items: center; gap: 6px; }
+#rankText, #credits { display: inline-block; }
+#xpbar {
+  display: inline-block;
+  width: 46px;
+  height: 9px;
+  background: #d5dcea;
+  border: 2px solid #1c2444;
+  border-radius: 6px;
+  overflow: hidden;
+}
+#xpfill { display: block; height: 100%; width: 0; background: #ffc94d; transition: width 0.25s; }
+
+/* numbers pop with a little overshoot when they change */
+.pop { animation: pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes pop { from { transform: scale(1.35); } to { transform: scale(1); } }
+
+#missions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: fit-content;
+  max-width: min(72vw, 330px);
+  margin-top: 8px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#missions:empty { display: none; }
+.mis {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(16, 24, 62, 0.82);
+  color: #fff;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 12px;
+  padding: 3px 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.mis .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mis b { color: #ffe27a; font-variant-numeric: tabular-nums; }
+
+#btnGoals { background: #ffb86b !important; }
+#buttons button:focus-visible, .btn:focus-visible, #modalClose:focus-visible, #missions:focus-visible {
+  outline: 4px solid #35c8f5;
+  outline-offset: 2px;
+}
+
+.pbar {
+  height: 10px;
+  background: #e3e8f2;
+  border: 2px solid #1c2444;
+  border-radius: 7px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+.pbar.thin { height: 8px; }
+.pbar > div { height: 100%; background: #7ee58a; }
+.rar {
+  display: inline-block;
+  color: #1c2444;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 7px;
+  padding: 0 6px;
+  border: 1.5px solid #1c2444;
+}
+.stars { color: #f5a623; letter-spacing: 1px; }
+.stars i { color: #d5dcea; font-style: normal; }
+.album { font-size: 22px; line-height: 1.6; text-align: center; letter-spacing: 2px; }
+.album i { font-style: normal; color: #b9c2d6; font-weight: 800; }
+p.big { font-size: 22px; font-weight: 800; }
+
+@media (max-width: 480px) {
+  #buttons button { width: 48px; height: 48px; font-size: 22px; border-radius: 16px; }
+  #buttons { gap: 8px; top: calc(104px + env(safe-area-inset-top)); }
+  #matbar { font-size: 13px; }
+  #missions { max-width: calc(100vw - 84px); }
+}
+.setrow { flex-wrap: wrap; }
+.setrow .grp { flex-wrap: wrap; justify-content: flex-end; }
