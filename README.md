@@ -1,6 +1,6 @@
-# K-Space-Work
+# Sauerstern
 
-Ein Top-down-Weltraumspiel für Browser, Handy und PC: Baue deine Raumstation aus, fliege ins All, sammle Material und komm zurück, bevor der Sauerstoff ausgeht.
+*Bau dein Zuhause zwischen den Sternen.* Ein Weltraumspiel mit Blick von oben für Browser, Handy und PC: Baue deine Raumstation aus, fliege ins All, sammle Material und komm zurück, bevor der Sauerstoff ausgeht.
 
 **Spielen:** https://johannesrabauer.github.io/k-space-work/
 
@@ -14,6 +14,11 @@ Ein Top-down-Weltraumspiel für Browser, Handy und PC: Baue deine Raumstation au
 - Ränge, Missionen und Erfolge belohnen am Anfang oft und später seltener, dafür größer.
 - Kombos beim schnellen Sammeln, seltene Fundstücke in Geschenken und ein Sammelalbum.
 - Jeder neue Sektor kostet mehr, bringt neue Gegner und einen Münzbonus.
+- Mit jedem Modul wird die Station prächtiger: Lampen, Antennen, goldene Bögen, Hologramm, schwebende Lichter, Leuchtfeuer. Jeder Sektor hat eigene Farben.
+- Schmuckstücke für Münzen und eine Crew aus acht verirrten Astronauten bleiben für immer auf der Station.
+- Was leuchtet, kann man sammeln. Dunkle, glühende Brocken mit rotem Ring tun weh.
+- Neues mit der Zeit: Wracks, Sternschnuppen, Frachter, ab Sektor 2 Wurmlöcher und ein Wächter, ab Sektor 3 Schwarze Löcher.
+- Sternsplitter für dauerhafte Verbesserungen und ein Tagesgeschenk, bei dem verpasste Tage nichts kosten.
 - 3D-Ansicht mit schräger Kamera (in den Einstellungen abschaltbar). Die ganze Fläche unter der Luftblase ist die Station: Durch acht Eingänge geht es zu Fuß hinein und wieder hinaus.
 
 Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.

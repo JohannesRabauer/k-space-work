@@ -20,7 +20,7 @@ const INK = '#1c2444';
 // ---------------------------------------------------------------- game data
 const MATS = {
   scrap:   { icon: '⚙️', value: 2,  xp: 1, band: [220, 1000],  clusters: 22, size: 4, glow: '#c9d3e6' },
-  ore:     { icon: '🪨', value: 6,  xp: 2, band: [500, 1500],  clusters: 16, size: 4, glow: '#f0a868' },
+  ore:     { icon: '🔶', value: 6,  xp: 2, band: [500, 1500],  clusters: 16, size: 4, glow: '#f0a868' },
   ice:     { icon: '🧊', value: 10, xp: 3, band: [900, 2100],  clusters: 12, size: 4, glow: '#9be8ff' },
   crystal: { icon: '💎', value: 20, xp: 5, band: [1400, 2600], clusters: 9,  size: 3, glow: '#d7a3ff' }
 };
@@ -76,7 +76,11 @@ const ACH = {
   combo:     { icon: '🔥', tiers: [5, 10, 20, 35, 50] },
   missions:  { icon: '📋', tiers: [1, 5, 15, 40, 100, 250] },
   album:     { icon: '📖', tiers: [3, 8, 14, 20, 24] },
-  sectors:   { icon: '🌀', tiers: [1, 2, 3, 5, 8, 12] }
+  sectors:   { icon: '🌀', tiers: [1, 2, 3, 5, 8, 12] },
+  crew:      { icon: '🧑‍🚀', tiers: [1, 3, 5, 8] },
+  decor:     { icon: '✨', tiers: [1, 3, 6, 10] },
+  wrecks:    { icon: '🛰️', tiers: [1, 5, 20, 60, 150] },
+  bosses:    { icon: '🐙', tiers: [1, 2, 4, 8] }
 };
 const ACH_IDS = Object.keys(ACH);
 
@@ -89,7 +93,43 @@ const TUTORIAL = [
   { type: 'gift', n: 1, coins: 40 },
   { type: 'build', n: 2, coins: 60 }
 ];
-const MISSION_ICON = { collect: '', build: '🏗️', recycle: '♻️', upgrade: '⬆️', gift: '🎁', combo: '🔥', zone: '☢️', coins: '🪙', far: '🚀' };
+const MISSION_ICON = { collect: '', build: '🏗️', recycle: '♻️', upgrade: '⬆️', gift: '🎁', combo: '🔥', zone: '☢️', coins: '🪙', far: '🚀', wreck: '🛰️', star: '🌠' };
+
+// lost astronauts: each one is rescued once, lives on the station for good and helps a little
+const CREW = [
+  { id: 'flora', color: '#6fdc7c', icon: '🌱' },   // +3 s oxygen
+  { id: 'kira',  color: '#ff7b6b', icon: '🚀' },   // +12 speed
+  { id: 'nova',  color: '#ffd84d', icon: '🧲' },   // +15 magnet
+  { id: 'tano',  color: '#ff9d3c', icon: '🔧' },   // -10 % building costs
+  { id: 'pip',   color: '#59c8ff', icon: '🪙' },   // +15 % coins
+  { id: 'olu',   color: '#ff8ad1', icon: '🩺' },   // +5 s oxygen
+  { id: 'grubo', color: '#b98bff', icon: '⛏️' },   // +10 % double finds
+  { id: 'vega',  color: '#f4f6fb', icon: '⭐' }    // +20 % XP
+];
+// showpieces for the deck: they stay through all sectors
+const DECOR = [
+  { id: 'lights',  icon: '🏮', cost: 120 },
+  { id: 'garden',  icon: '🌳', cost: 300 },
+  { id: 'flags',   icon: '🚩', cost: 700 },
+  { id: 'fountain', icon: '⛲', cost: 1500 },
+  { id: 'crystals', icon: '🔮', cost: 3000 },
+  { id: 'aquarium', icon: '🐠', cost: 6000 },
+  { id: 'telescope', icon: '🔭', cost: 12000 },
+  { id: 'statue',  icon: '🗽', cost: 25000 },
+  { id: 'halo',    icon: '💫', cost: 50000 },
+  { id: 'crown',   icon: '👑', cost: 100000 }
+];
+// bought with star shards, which only come from finished sectors and guardians
+const PERKS = {
+  air:   { icon: '🫧', max: 5 },
+  haul:  { icon: '📦', max: 5 },
+  coin:  { icon: '🪙', max: 5 },
+  xp:    { icon: '⭐', max: 5 },
+  event: { icon: '☄️', max: 5 },
+  start: { icon: '🏗️', max: 5 }
+};
+const PERK_IDS = Object.keys(PERKS);
+const EVENTS = { stars: { icon: '🌠', dur: 25 }, rush: { icon: '⚡', dur: 35 }, ship: { icon: '🚚', dur: 24 } };
 
 const RANK_AT = [1, 3, 5, 8, 12, 16, 20, 30];
 const SECTOR_HUES = [228, 268, 195, 330, 160, 20, 290, 210];
@@ -123,10 +163,18 @@ function freshState() {
     tut: 0,
     mDone: 0,
     ach: {},
-    stats: { collected: 0, built: 0, gifts: 0, coins: 0, dist: 0, combo: 0 },
+    stats: { collected: 0, built: 0, gifts: 0, coins: 0, dist: 0, combo: 0, wrecks: 0, bosses: 0 },
     rescues: 0,
     started: false,
-    lastSeen: 0
+    lastSeen: 0,
+    crew: [],
+    decor: [],
+    shards: 0,
+    perk: { air: 0, haul: 0, coin: 0, xp: 0, event: 0, start: 0 },
+    bossSector: 0,
+    day: '',
+    dayN: 0,
+    hints: {}
   };
 }
 
@@ -139,6 +187,7 @@ function loadState() {
       base.mats = Object.assign(freshState().mats, raw.mats);
       base.up = Object.assign(freshState().up, raw.up);
       base.stats = Object.assign(freshState().stats, raw.stats);
+      base.perk = Object.assign(freshState().perk, raw.perk);
       base.ach = raw.ach || {};
       base.missions = Array.isArray(raw.missions) ? raw.missions : [];
       if (raw.modules && raw.modules.includes('drone')) base.droneUnlocked = true;
@@ -164,18 +213,23 @@ const tList = key => (window.I18N[S.lang] && window.I18N[S.lang][key]) || window
 
 // derived values
 const has = id => S.modules.includes(id);
-const maxO2 = () => 16 + 6 * S.up.tank;
-const speed = () => 170 + 12 * S.up.jet;
-const magnetR = () => 55 + 10 * S.up.magnet;
-const doubleChance = () => 0.05 * S.up.luck;
+const crewHas = id => S.crew.includes(id);
+const maxO2 = () => 16 + 6 * S.up.tank + 3 * S.perk.air + (crewHas('flora') ? 3 : 0) + (crewHas('olu') ? 5 : 0);
+const speed = () => 170 + 12 * S.up.jet + (crewHas('kira') ? 12 : 0);
+const magnetR = () => 55 + 10 * S.up.magnet + (crewHas('nova') ? 15 : 0);
+const doubleChance = () => 0.05 * S.up.luck + 0.2 * S.perk.haul + (crewHas('grubo') ? 0.1 : 0);
 const droneSpeed = () => 170 + 35 * S.up.drone;
-const bubbleR = () => (has('oxygen') ? 260 : 190);
+// every module makes the deck a little wider
+const bubbleR = () => (has('oxygen') ? 260 + 8 * (S.modules.length - 1) : 190);
 const worldR = () => 2600 + 250 * (S.sector - 1);
-const costMult = () => Math.pow(2.3, S.sector - 1);
-const recycleMult = () => (has('recycler') ? 1.5 : 1) * (1 + 0.25 * (S.sector - 1)) * (1 + 0.02 * (S.level - 1));
+// steep at first, gentler later, so far sectors stay a goal and never become a wall
+const costMult = () => Math.pow(2.3, Math.min(S.sector - 1, 2)) * Math.pow(1.6, Math.max(0, S.sector - 3));
+const recycleMult = () => (has('recycler') ? 1.5 : 1) * (1 + 0.25 * (S.sector - 1)) * (1 + 0.02 * (S.level - 1))
+  * (1 + 0.1 * S.perk.coin + 0.03 * S.decor.length + (crewHas('pip') ? 0.15 : 0));
 const matValue = id => Math.round(MATS[id].value * recycleMult());
 const curioValue = id => Math.round(RARITY[CURIOS[id][1]].value * recycleMult());
 const upCost = id => Math.round(UPGRADES[id].base * Math.pow(UPGRADES[id].grow, S.up[id]));
+const perkCost = id => S.perk[id] + 1;
 const xpNeed = lvl => Math.round(25 * Math.pow(lvl, 1.9));
 const rankTitle = () => {
   let i = 0;
@@ -185,7 +239,7 @@ const rankTitle = () => {
 const sectorName = () => { const l = tList('sectorNames'); return l[(S.sector - 1) % l.length]; };
 function modCost(m) {
   const out = {};
-  for (const k in m.cost) out[k] = Math.ceil(m.cost[k] * costMult());
+  for (const k in m.cost) out[k] = Math.ceil(m.cost[k] * costMult() * (crewHas('tano') ? 0.9 : 1));
   return out;
 }
 function padPos(i) {
@@ -244,6 +298,9 @@ let banners = [];
 let cutT = 0;
 let worldId = 0;
 let offline = null;
+// things that turn up step by step
+let wrecks = [], worms = [], holes = [], falling = [], boss = null, sos = null, ship = null;
+let event = null, eventT = 80, wormCd = 0, buildShow = 0, buildPos = { x: 0, y: 0 }, fireT = 0;
 const keys = {};
 let joy = null;
 
@@ -299,6 +356,11 @@ function makeRock() {
   return { x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rand(18, 42), rot: rand(0, TAU), vr: rand(-0.6, 0.6), shape };
 }
 
+function placeWreck(w) {
+  const p = randomPoint(520, worldR() * 0.85);
+  return Object.assign(w, { x: p.x, y: p.y, prog: 0, wait: 0, rot: rand(0, TAU), type: Math.floor(rand(0, 3)) });
+}
+
 function makeFoe(i) {
   const p = randomPoint(1250, worldR() - 120);
   const dasher = S.sector >= 2 && i % 5 < Math.min(3, S.sector - 1);
@@ -307,6 +369,8 @@ function makeFoe(i) {
 
 function genWorld() {
   worldId++;
+  wrecks = []; worms = []; holes = []; falling = []; boss = null; sos = null; ship = null;
+  event = null; eventT = 80; buildShow = 0;
   items = []; rocks = []; foes = []; zones = []; fx = []; parts = []; bullets = [];
   resetPlayer();
   const nz = 4 + S.sector;
@@ -321,6 +385,28 @@ function genWorld() {
   for (let i = 0; i < nr; i++) rocks.push(makeRock());
   const nf = 4 + 2 * S.sector;
   for (let i = 0; i < nf; i++) foes.push(makeFoe(i));
+  for (let i = 0; i < 3 + S.sector; i++) wrecks.push(placeWreck({}));
+  if (S.sector >= 2) {                                   // wormholes: a shortcut into the deep
+    const a = rand(0, TAU), b = a + rand(1.5, 4.5), far = worldR() * 0.72;
+    worms.push({ x: Math.cos(a) * 480, y: Math.sin(a) * 480 }, { x: Math.cos(b) * far, y: Math.sin(b) * far });
+  }
+  if (S.sector >= 3) for (let i = 0; i < Math.min(4, S.sector - 1); i++) {
+    const p = randomPoint(1000, worldR() - 350);
+    holes.push({ x: p.x, y: p.y });
+    for (let j = 0; j < 9; j++) {
+      const a = rand(0, TAU), d = rand(110, 230);
+      items.push({ kind: 'mat', id: 'crystal', zone: true, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, bob: rand(0, TAU) });
+    }
+  }
+  if (S.sector >= 2 && S.bossSector < S.sector) {
+    const p = randomPoint(1300, 1700);
+    boss = { x: p.x, y: p.y, hx: p.x, hy: p.y, vx: 0, vy: 0, hp: 3, state: 'idle', t: 0, ax: 1, ay: 0, wob: 0 };
+    for (let i = 0; i < 7; i++) {                        // the meteorites it has to be lured into
+      const r = makeRock();
+      Object.assign(r, { lair: true, a: i * TAU / 7, d: rand(230, 330), r: rand(34, 44) });
+      rocks.push(r);
+    }
+  }
   drone = { x: 0, y: -40, target: null, ang: 0 };
   makeBackdrop();
 }
@@ -423,6 +509,8 @@ function updateHud() {
     $('badge').hidden = S.fresh.length === 0;
     $('badge').textContent = fresh;
   }
+  const ev = event && mode === 'play' ? EVENTS[event.type].icon + ' ' + t('ev_' + event.type) + ' ' + Math.ceil(event.t) + ' s' : '';
+  if (hudCache.event !== ev) { hudCache.event = ev; $('event').textContent = ev; $('event').hidden = !ev; }
   const mk = S.lang + '|' + S.missions.map(m => m.type + (m.mat || '') + m.n + ':' + Math.floor(m.p)).join('|');
   if (hudCache.missions !== mk) {
     hudCache.missions = mk;
@@ -433,11 +521,12 @@ function updateHud() {
 
 function applyLang() {
   document.documentElement.lang = S.lang;
-  for (const [id, key] of [['btnStorage', 'storage'], ['btnUpgrades', 'upgrades'], ['btnGoals', 'goals'], ['btnSettings', 'settings'], ['missions', 'goals']]) {
+  for (const [id, key] of [['btnStorage', 'storage'], ['btnUpgrades', 'upgrades'], ['btnGoals', 'goals'], ['btnStation', 'station'], ['btnSettings', 'settings'], ['missions', 'goals']]) {
     $(id).setAttribute('aria-label', t(key));
     $(id).title = t(key);
   }
   $('modalClose').setAttribute('aria-label', t('close'));
+  document.title = t('title') + ' – ' + t('intro');
 }
 
 // ---------------------------------------------------------------- progression
@@ -448,7 +537,7 @@ function addCoins(n) {
 }
 
 function addXp(n) {
-  S.xp += n;
+  S.xp += Math.round(n * (1 + 0.15 * S.perk.xp + (crewHas('vega') ? 0.2 : 0)));
   while (S.xp >= xpNeed(S.level)) {
     S.xp -= xpNeed(S.level);
     S.level++;
@@ -478,6 +567,8 @@ function newMission() {
   options.push({ type: 'combo', n: Math.min(60, Math.round(6 + d * 1.2)), coins: round5(30 * pay) });
   options.push({ type: 'coins', n: round5(40 * scale * scale), coins: round5(25 * pay) });
   options.push({ type: 'far', n: Math.min(worldR() - 150, Math.round((800 + d * 90) / 50) * 50), coins: round5(35 * pay) });
+  options.push({ type: 'wreck', n: Math.max(1, Math.round(0.7 + scale * 0.4)), coins: round5(45 * pay) });
+  if (S.mDone > 8) options.push({ type: 'star', n: Math.round(4 + scale * 2), coins: round5(40 * pay) });
   if (S.level >= 4) options.push({ type: 'zone', n: Math.max(2, Math.round(3 * scale)), coins: round5(55 * pay) });
   if (nextModule() && S.tut >= TUTORIAL.length) options.push({ type: 'build', n: 1, coins: round5(45 * pay) });
   const free = options.filter(o => !active.includes(o.type + (o.mat || '')));
@@ -518,7 +609,8 @@ function missionEvent(type, amount, key) {
 
 const achValue = id => ({
   collected: S.stats.collected, built: S.stats.built, gifts: S.stats.gifts, coins: S.stats.coins,
-  dist: S.stats.dist / 1000, combo: S.stats.combo, missions: S.mDone, album: S.seen.length, sectors: S.sector - 1
+  dist: S.stats.dist / 1000, combo: S.stats.combo, missions: S.mDone, album: S.seen.length, sectors: S.sector - 1,
+  crew: S.crew.length, decor: S.decor.length, wrecks: S.stats.wrecks, bosses: S.stats.bosses
 })[id];
 const achReward = tier => round5(15 * Math.pow(tier + 1, 1.5));
 
@@ -538,11 +630,11 @@ function checkAch() {
   }
 }
 
-function rollCurio(distFrac) {
+function rollCurio(distFrac, minTier = 0) {
   const forceRare = S.pity >= PITY;
   let total = 0;
   const w = RARITY.map((r, i) => {
-    const v = forceRare && i < 2 ? 0 : r.w * (1 + S.up.luck * 0.18 * i) * (1 + distFrac * i * 0.6);
+    const v = i < minTier || (forceRare && i < 2) ? 0 : r.w * (1 + S.up.luck * 0.18 * i) * (1 + distFrac * i * 0.6);
     total += v;
     return v;
   });
@@ -556,6 +648,8 @@ function rollCurio(distFrac) {
 
 // ---------------------------------------------------------------- panels
 let panel = null;
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const dailyCoins = i => round5((30 + 25 * i) * recycleMult());
 
 function openPanel(name) {
   panel = name;
@@ -563,12 +657,13 @@ function openPanel(name) {
   joy = null;
   renderPanel();
   $('modal').hidden = false;
+  $('modal').classList.toggle('titlescreen', name === 'title');
   const first = $('modalBody').querySelector('.btn.big') || $('modalClose');
   if (first && !first.hidden) first.focus({ preventScroll: true });
 }
 
 function closePanel() {
-  if (panel === 'title' || panel === 'done' || panel === 'welcome') return;
+  if (['title', 'done', 'welcome', 'daily'].includes(panel)) return;
   if (panel === 'storage' && S.fresh.length) { S.fresh = []; save(); }
   panel = null;
   paused = false;
@@ -582,29 +677,55 @@ const langRow = () => `<div class="setrow"><span>${t('language')}</span><span cl
 
 function renderPanel() {
   const body = $('modalBody');
-  const closable = panel !== 'title' && panel !== 'done' && panel !== 'welcome';
+  const closable = !['title', 'done', 'welcome', 'daily'].includes(panel);
   $('modalClose').hidden = !closable;
   let html = '';
   if (panel === 'title') {
     $('modalTitle').textContent = t('title');
-    html = `<div class="bigico">🧑‍🚀🛰️</div><p class="center"><b>${t('intro')}</b></p>
-      <ul class="howto">
-        <li><span>⚙️</span><span>${t('how1')}</span></li>
-        <li><span>💨</span><span>${t('how2')}</span></li>
-        <li><span>🏗️</span><span>${t('how3')}</span></li>
-        <li><span>📦</span><span>${t('how4')}</span></li>
-      </ul>
-      <p class="center"><small>${t('controls')}</small></p>
-      ${langRow()}
-      <button class="btn big green" data-act="start">${S.started ? t('resume') : t('start')}</button>`;
+    html = `<div class="logo"><span class="logo-o2">O₂</span><h1>${[...t('title')].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</h1><p>${t('intro')}</p></div>
+      <div class="titlebox">
+      ${S.started ? `<p class="saveline">🌀 ${t('sector', { n: S.sector })} · ⭐ ${S.level} ${rankTitle()} · 🧑‍🚀 ${S.crew.length}/${CREW.length} · 📖 ${S.seen.length}/${CURIO_IDS.length}</p>` : `<div class="how">
+        <div><b>⚙️</b>${t('how1')}</div><div><b>💨</b>${t('how2')}</div><div><b>🏗️</b>${t('how3')}</div></div>`}
+      <button class="btn big play" data-act="start">▶ ${S.started ? t('resume') : t('start')}</button>
+      <p class="ctl">${t('controls')}</p>
+      <div class="titlerow">
+        <button class="btn small ${S.lang === 'de' ? 'on' : ''}" data-act="lang" data-id="de">Deutsch</button>
+        <button class="btn small ${S.lang === 'en' ? 'on' : ''}" data-act="lang" data-id="en">English</button>
+        <button class="btn small" data-act="mute" data-id="${S.mute ? 0 : 1}" aria-label="${t('sound')}">${S.mute ? '🔇' : '🔊'}</button>
+      </div></div>`;
   } else if (panel === 'welcome') {
     $('modalTitle').textContent = t('welcomeTitle');
     html = `<div class="bigico">🛸</div><p class="center">${t('welcomeText')}</p>
       <p class="center big">${MAT_IDS.filter(id => offline[id]).map(id => '+' + offline[id] + ' ' + MATS[id].icon).join('   ')}</p>
       <button class="btn big green" data-act="claim">${t('claim')}</button>`;
+  } else if (panel === 'daily') {
+    $('modalTitle').textContent = '🎁 ' + t('dailyTitle');
+    const now = S.dayN % 7;
+    html = `<p class="center">${t('dailyText')}</p><div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i =>
+      `<div class="day ${i < now ? 'got' : i === now ? 'now' : ''}"><small>${t('day', { n: i + 1 })}</small><b>${i < now ? '✔️' : i === 6 ? '👑' : '🎁'}</b><small>${i === 6 ? t('dailyBig') : '🪙 ' + dailyCoins(i)}</small></div>`).join('')}</div>
+      <p class="center"><small>${t('dailyNote')}</small></p>
+      <button class="btn big green" data-act="daily">${t('claim')}</button>`;
+  } else if (panel === 'station') {
+    $('modalTitle').textContent = '✨ ' + t('station');
+    html = `<p><b>🪙 ${S.credits}</b> · <small>${t('decorHint', { v: 3 * S.decor.length })}</small></p>`;
+    let shown = 0;
+    for (const d of DECOR) {
+      const own = S.decor.includes(d.id);
+      if (!own && ++shown > 3) { html += `<div class="row dim"><span class="ico">❔</span><div class="grow"><b>? ? ?</b><small>${t('later')}</small></div></div>`; break; }
+      html += `<div class="row"><span class="ico">${d.icon}</span><div class="grow"><b>${t('dec_' + d.id)}</b><small>${t('decdesc_' + d.id)}</small></div>
+        <div class="acts">${own ? '<b>✔️</b>' : `<button class="btn green" data-act="decor" data-id="${d.id}" ${S.credits < d.cost ? 'disabled' : ''}>🪙 ${d.cost}</button>`}</div></div>`;
+    }
+    html += `<h3>${t('crew', { n: S.crew.length, m: CREW.length })}</h3>`;
+    for (const c of CREW) {
+      const own = S.crew.includes(c.id);
+      html += `<div class="row ${own ? '' : 'dim'}"><span class="ico"><i class="suit" style="background:${own ? c.color : '#b9c2d6'}">${own ? c.icon : '?'}</i></span>
+        <div class="grow"><b>${own ? t('crew_' + c.id) : '? ? ?'}</b><small>${own ? t('crewdesc_' + c.id) : t('crewMissing')}</small></div></div>`;
+    }
   } else if (panel === 'done') {
     $('modalTitle').textContent = t('doneTitle');
     html = `<div class="bigico">🌀🎉</div><p>${t('doneText')}</p><p><b>${t('doneBonus')}</b></p>
+      <p><b>${t('doneShards', { n: S.sector + 1 })}</b></p>
+      <div class="row"><span class="ico">🔭</span><div class="grow"><b>${t('ahead')}</b><small>${tList('aheadList')[Math.min(S.sector - 1, 3)]}</small></div></div>
       <button class="btn big green" data-act="next">${t('nextSector', { n: S.sector + 1 })}</button>`;
   } else if (panel === 'storage') {
     $('modalTitle').textContent = '📦 ' + t('storage');
@@ -643,6 +764,13 @@ function renderPanel() {
         <div class="grow"><b>${t('up_' + id)}</b><small>${t('level', { a: lvl, b: u.max })} · ${desc}</small>${bar(lvl, u.max, 'thin')}</div>
         <div class="acts"><button class="btn green" data-act="buy" data-id="${id}" ${locked || maxed || S.credits < upCost(id) ? 'disabled' : ''}>
           ${maxed ? t('maxed') : '🪙 ' + upCost(id)}</button></div></div>`;
+    }
+    html += `<h3>💠 ${t('perks')} · ${S.shards}</h3><p><small>${t('perksHint')}</small></p>`;
+    for (const id of PERK_IDS) {
+      const lvl = S.perk[id], maxed = lvl >= PERKS[id].max;
+      html += `<div class="row"><span class="ico">${PERKS[id].icon}</span><div class="grow"><b>${t('perk_' + id)}</b>
+        <small>${t('level', { a: lvl, b: PERKS[id].max })} · ${t('perkdesc_' + id)}</small>${bar(lvl, PERKS[id].max, 'thin')}</div>
+        <div class="acts"><button class="btn violet" data-act="perk" data-id="${id}" ${maxed || S.shards < perkCost(id) ? 'disabled' : ''}>${maxed ? t('maxed') : '💠 ' + perkCost(id)}</button></div></div>`;
     }
   } else if (panel === 'goals') {
     $('modalTitle').textContent = '🏆 ' + t('goals');
@@ -698,15 +826,20 @@ $('modalBody').addEventListener('click', e => {
     panel = null; paused = false; mode = 'play';
     $('modal').hidden = true; $('hud').hidden = false;
   };
+  // everything that wants to be seen before the game goes on
+  const proceed = () => {
+    if (offline) { openPanel('welcome'); return; }
+    if (S.stats.collected > 0 && S.day !== today()) { openPanel('daily'); return; }
+    if (S.modules.length >= MODULES.length) { mode = 'done'; $('hud').hidden = false; openPanel('done'); return; }
+    startPlay();
+    if (!S.modules.length && !S.stats.collected) toast(t('toastStart'), 4500);
+  };
   if (act === 'start') {
     S.started = true;
     ensureMissions();
     save();
     jingle([520, 780]);
-    if (offline) { openPanel('welcome'); return; }
-    if (S.modules.length >= MODULES.length) { mode = 'done'; $('hud').hidden = false; openPanel('done'); return; }
-    startPlay();
-    if (!S.modules.length && !S.stats.collected) toast(t('toastStart'), 4500);
+    proceed();
     return;
   }
   if (act === 'claim') {
@@ -714,12 +847,24 @@ $('modalBody').addEventListener('click', e => {
     offline = null;
     save();
     jingle([659, 880]);
-    if (S.modules.length >= MODULES.length) { mode = 'done'; $('hud').hidden = false; openPanel('done'); return; }
-    startPlay();
+    proceed();
+    return;
+  }
+  if (act === 'daily') {
+    const n = S.dayN % 7;
+    S.day = today(); S.dayN++;
+    addCoins(dailyCoins(n));
+    if (n === 6) gainCurio(rollCurio(1, 3), player.x, player.y);
+    else banner('🎁', t('dailyTitle'), '+' + dailyCoins(n) + ' 🪙');
+    jingle([523, 659, 784, 1047]);
+    save();
+    proceed();
     return;
   }
   if (act === 'next') {
+    S.shards += S.sector + 1;
     S.sector++; S.modules = []; S.pad = {};
+    if (S.perk.start) { S.mats.scrap += Math.round(20 * S.perk.start * costMult()); S.mats.ore += Math.round(8 * S.perk.start * costMult()); }
     genWorld();
     ensureMissions();
     save();
@@ -743,6 +888,22 @@ $('modalBody').addEventListener('click', e => {
   if (act === 'rec1' && S.mats[id] > 0) { S.mats[id]--; recycle(1, matValue(id)); }
   if (act === 'recAll' && S.mats[id] > 0) { const n = S.mats[id]; S.mats[id] = 0; recycle(n, matValue(id) * n); }
   if (act === 'sell' && S.curios[id] > 0) { S.curios[id]--; recycle(1, curioValue(id)); }
+  if (act === 'decor') {
+    const d = DECOR.find(q => q.id === id);
+    if (d && !S.decor.includes(id) && S.credits >= d.cost) {
+      S.credits -= d.cost; S.decor.push(id);
+      jingle([523, 659, 784, 1047]);
+      banner(d.icon, t('dec_' + id), t('decBuilt'), '#ffd84d');
+      checkAch(); save();
+      closePanel();
+      if (mode === 'play' && Math.hypot(player.x, player.y) < bubbleR()) buildShow = 3.4;   // go and look at it
+      return;
+    }
+  }
+  if (act === 'perk' && S.perk[id] < PERKS[id].max && S.shards >= perkCost(id)) {
+    S.shards -= perkCost(id); S.perk[id]++;
+    jingle([660, 990, 1320]);
+  }
   if (act === 'buy' && S.credits >= upCost(id) && S.up[id] < UPGRADES[id].max) {
     S.credits -= upCost(id); S.up[id]++;
     if (id === 'tank') player.o2 = Math.min(maxO2(), player.o2 + 6);
@@ -759,6 +920,7 @@ $('modalClose').addEventListener('click', closePanel);
 $('modal').addEventListener('click', e => { if (e.target === $('modal')) closePanel(); });
 $('btnStorage').addEventListener('click', () => openPanel('storage'));
 $('btnUpgrades').addEventListener('click', () => openPanel('upgrades'));
+$('btnStation').addEventListener('click', () => openPanel('station'));
 $('btnGoals').addEventListener('click', () => openPanel('goals'));
 $('missions').addEventListener('click', () => openPanel('goals'));
 $('btnSettings').addEventListener('click', () => openPanel('settings'));
@@ -771,6 +933,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyE' || e.code === 'KeyI') openPanel('storage');
     if (e.code === 'KeyU') openPanel('upgrades');
     if (e.code === 'KeyG') openPanel('goals');
+    if (e.code === 'KeyB') openPanel('station');
   }
   if (mode === 'cut' && cutT > 0.8 && (e.code === 'Space' || e.code === 'Enter')) endCutscene();
 });
@@ -817,13 +980,28 @@ function addText(x, y, text, color = '#fff', size = 17) {
   fx.push({ type: 'text', x: x + rand(-10, 10), y, dx: rand(-18, 18), text, color, size, t: 0, life: 1.1 });
 }
 
+function gainCurio(id, x, y) {
+  const tier = CURIOS[id][1], r = RARITY[tier];
+  const isNew = !S.seen.includes(id);
+  S.curios[id] = (S.curios[id] || 0) + 1;
+  if (isNew) S.seen.push(id);
+  if (!S.fresh.includes(id)) S.fresh.push(id);
+  addXp(r.xp + (isNew ? 10 : 0));
+  banner(CURIOS[id][0], t('cur_' + id), t('rar_' + r.id) + (isNew ? ' · ' + t('isNew') : ''), r.color);
+  feedback(tier >= 3 ? 'large' : 'medium', x, y, r.color, { flash: tier >= 2 ? '255,240,180' : null, noStop: tier < 3 });
+  jingle(tier >= 3 ? [523, 659, 784, 1047, 1319] : tier >= 2 ? [659, 880, 1175] : [700, 1050]);
+  return CURIOS[id][0];
+}
+
 function collect(it, byDrone) {
   let icon;
   if (it.kind === 'mat') {
     const m = MATS[it.id];
     icon = m.icon;
-    const double = !byDrone && Math.random() < doubleChance();
-    const n = double ? 2 : 1;
+    const dc = doubleChance();
+    let n = byDrone ? 1 : 1 + Math.floor(dc) + (Math.random() < dc % 1 ? 1 : 0);
+    if (event && event.type === 'rush') n *= 2;
+    const double = n > 1;
     S.mats[it.id] += n;
     S.stats.collected += n;
     missionEvent('collect', n, it.id);
@@ -848,19 +1026,9 @@ function collect(it, byDrone) {
       }
     }
   } else {
-    const id = rollCurio(Math.hypot(it.x, it.y) / worldR());
-    const tier = CURIOS[id][1], r = RARITY[tier];
-    icon = CURIOS[id][0];
-    const isNew = !S.seen.includes(id);
-    S.curios[id] = (S.curios[id] || 0) + 1;
-    if (isNew) S.seen.push(id);
-    if (!S.fresh.includes(id)) S.fresh.push(id);
+    icon = gainCurio(rollCurio(Math.hypot(it.x, it.y) / worldR()), it.x, it.y);
     S.stats.gifts++;
     missionEvent('gift', 1);
-    addXp(r.xp + (isNew ? 10 : 0));
-    banner(icon, t('cur_' + id), t('rar_' + r.id) + (isNew ? ' · ' + t('isNew') : ''), r.color);
-    feedback(tier >= 3 ? 'large' : 'medium', it.x, it.y, r.color, { flash: tier >= 2 ? '255,240,180' : null, noStop: tier < 3 });
-    jingle(tier >= 3 ? [523, 659, 784, 1047, 1319] : tier >= 2 ? [659, 880, 1175] : [700, 1050]);
   }
   // the find is beamed straight into the station storage
   fx.push({ type: 'beam', sx: it.x, sy: it.y, tx: 0, ty: 0, icon, t: 0, life: 0.55 });
@@ -892,13 +1060,14 @@ function buildModule(m, pos) {
   if (m.id === 'drone') S.droneUnlocked = true;
   S.stats.built++;
   feedback('large', pos.x, pos.y, m.color, { flash: '255,255,255' });
-  jingle([523, 659, 784, 1047]);
+  jingle([392, 523, 659, 784, 1047, 1319], 'triangle', 0.07);
+  buildShow = 3.4; buildPos = pos;                       // camera pulls back, fireworks over the station
   missionEvent('build', 1);
   addXp(15 * S.modules.length * S.sector);
   save();
   if (m.id === 'gate') {
     mode = 'done';
-    setTimeout(() => openPanel('done'), 1100);
+    setTimeout(() => openPanel('done'), 2600);
   } else {
     banner(m.icon, t('mod_' + m.id), t('built_' + m.id), m.color);
   }
@@ -1046,6 +1215,15 @@ function update(dt) {
   // asteroids
   const br = bubbleR();
   for (const r of rocks) {
+    if (r.dead > 0) { r.dead -= dt; continue; }
+    if (r.lair) {
+      r.a += dt * 0.12; r.rot += r.vr * dt;
+      const hx = boss ? boss.hx : r.hx, hy = boss ? boss.hy : r.hy;
+      r.hx = hx; r.hy = hy;
+      r.x = hx + Math.cos(r.a) * r.d; r.y = hy + Math.sin(r.a) * r.d;
+      if (dist(r.x, r.y, player.x, player.y) < r.r + 13) hit(4, r.x, r.y);
+      continue;
+    }
     r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt;
     const d = Math.hypot(r.x, r.y);
     if (d < br + r.r + 10) {            // bounce off the air bubble
@@ -1060,6 +1238,8 @@ function update(dt) {
   }
 
   updateFoes(dt, inBubble);
+  updateExtras(dt, inBubble, sp);
+  if (mode !== 'play') return;
   updateTurret(dt);
   updateDrone(dt);
   updatePad(dt);
@@ -1071,13 +1251,14 @@ function update(dt) {
     const count = {}; let zoneCount = 0, curioCount = 0;
     for (const it of items) {
       if (it.kind === 'curio') curioCount++;
+      else if (it.extra) continue;
       else if (it.zone) zoneCount++;
       else count[it.id] = (count[it.id] || 0) + 1;
     }
     for (const id of MAT_IDS) {
       if ((count[id] || 0) <= (MATS[id].clusters - 1) * MATS[id].size) spawnCluster(id, true);
     }
-    if (zoneCount <= (zones.length - 1) * 4) {
+    if (zoneCount - holes.length * 9 <= (zones.length - 1) * 4) {
       const z = pick(zones);
       if (dist(z.x, z.y, player.x, player.y) > z.r + 400) spawnZoneCluster(z);
     }
@@ -1088,6 +1269,19 @@ function update(dt) {
   achTimer -= dt;
   if (achTimer <= 0) { achTimer = 0.5; checkAch(); }
 
+  updateFx(dt);
+  // after a build the camera shows the whole station for a moment
+  const bs = showK();
+  cam.x += (player.x * (1 - bs) - cam.x) * Math.min(1, dt * 8);
+  cam.y += (player.y * (1 - bs) - cam.y) * Math.min(1, dt * 8);
+
+  saveTimer += dt;
+  if (saveTimer > 5) { saveTimer = 0; save(); }
+}
+
+const showK = () => (buildShow > 0 ? Math.min(1, buildShow / 0.7, (3.4 - buildShow) / 0.35) : 0);
+
+function updateFx(dt) {
   for (let i = fx.length - 1; i >= 0; i--) {
     fx[i].t += dt;
     if (fx[i].t >= fx[i].life) fx.splice(i, 1);
@@ -1097,13 +1291,229 @@ function update(dt) {
     p.t += dt;
     if (p.t >= p.life) { parts.splice(i, 1); continue; }
     p.x += p.vx * dt; p.y += p.vy * dt;
-    p.vx *= Math.exp(-3 * dt); p.vy *= Math.exp(-3 * dt);
+    const drag = Math.exp(-(p.fw ? 1.6 : 3) * dt);
+    p.vx *= drag; p.vy *= drag;
+    if (p.fw) { p.h += p.vh * dt; p.vh = p.vh * drag - 70 * dt; }
   }
-  cam.x += (player.x - cam.x) * Math.min(1, dt * 8);
-  cam.y += (player.y - cam.y) * Math.min(1, dt * 8);
+  if (buildShow > 0) {
+    buildShow -= dt; fireT -= dt;
+    if (fireT <= 0 && buildShow > 0.5) { fireT = 0.24; firework(); }
+  }
+}
 
-  saveTimer += dt;
-  if (saveTimer > 5) { saveTimer = 0; save(); }
+function firework() {
+  const a = rand(0, TAU), d = rand(60, bubbleR()), x = Math.cos(a) * d, y = Math.sin(a) * d, h = rand(90, 170);
+  const color = pick(['#ffd84d', '#ff8ad1', '#6fd8ff', '#8de38a', '#ffffff', '#ff9d7a', '#c98bff']);
+  for (let i = 0; i < 26; i++) {
+    if (parts.length > 320) parts.shift();
+    const u = rand(-1, 1), b = rand(0, TAU), q = Math.sqrt(1 - u * u), v = rand(110, 165);
+    parts.push({ x, y, h, fw: true, vx: Math.cos(b) * q * v, vy: Math.sin(b) * q * v, vh: u * v, t: 0, life: rand(0.8, 1.3), size: rand(4, 7), color });
+  }
+  beep(rand(500, 900), 0.18, 'sine', 0.035, -250);
+}
+
+// first meeting with a new thing: explain it once
+function hint(key) {
+  if (S.hints[key]) return;
+  S.hints[key] = 1;
+  toast(t('hint_' + key), 5200);
+}
+
+function crewCap() {
+  const n = S.modules.length;
+  return Math.min(CREW.length, 2 * (S.sector - 1) + (n >= 5 ? 2 : n >= 2 ? 1 : 0));
+}
+
+function updateExtras(dt, inBubble, sp) {
+  // ---- lost astronauts
+  if (!sos && S.crew.length < crewCap()) {
+    const p = randomPoint(620, 1000 + 120 * S.sector);
+    sos = { crew: CREW.find(c => !S.crew.includes(c.id)), x: p.x, y: p.y, follow: false };
+    banner('🆘', t('sosTitle'), t('sosText'), '#ff8f8f');
+    beep(700, 0.2, 'sine', 0.05); beep(700, 0.2, 'sine', 0.05, 0, 0.3); beep(700, 0.2, 'sine', 0.05, 0, 0.6);
+  }
+  if (sos) {
+    const d = dist(sos.x, sos.y, player.x, player.y);
+    if (!sos.follow && d < 60) {
+      sos.follow = true;
+      toast(t('sosFound', { n: t('crew_' + sos.crew.id) }), 3200);
+      jingle([523, 784]);
+      feedback('medium', sos.x, sos.y, sos.crew.color, { noStop: true, noShake: true });
+    }
+    if (sos.follow) {
+      if (d > 46) { const f = Math.min(1, dt * 4.5) * (d - 46) / d; sos.x += (player.x - sos.x) * f; sos.y += (player.y - sos.y) * f; }
+      if (inBubble) {
+        S.crew.push(sos.crew.id);
+        banner(sos.crew.icon, t('crewJoined', { n: t('crew_' + sos.crew.id) }), t('crewdesc_' + sos.crew.id), sos.crew.color);
+        feedback('large', player.x, player.y, sos.crew.color, { noStop: true, noShake: true });
+        jingle([523, 659, 784, 1047]);
+        addXp(40 * S.sector);
+        sos = null;
+        save();
+      }
+    }
+  }
+
+  // ---- wrecks: stay close for a moment to salvage them
+  for (const w of wrecks) {
+    if (w.wait > 0) { w.wait -= dt; if (w.wait <= 0) placeWreck(w); continue; }
+    if (dist(w.x, w.y, player.x, player.y) < 85) {
+      hint('wreck');
+      const before = w.prog;
+      w.prog += dt / 1.8;
+      if (Math.floor(before * 7) !== Math.floor(w.prog * 7)) beep(260 + w.prog * 300, 0.06, 'square', 0.03);
+      if (w.prog >= 1) {
+        const far = Math.hypot(w.x, w.y) / worldR();
+        const kind = far > 0.6 ? 'crystal' : far > 0.4 ? 'ice' : 'ore';
+        for (let i = 0; i < 9; i++) {
+          const a = rand(0, TAU), d = rand(20, 70);
+          items.push({ kind: 'mat', extra: true, id: i < 4 ? kind : i < 7 ? 'ore' : 'scrap', x: w.x + Math.cos(a) * d, y: w.y + Math.sin(a) * d, bob: rand(0, TAU) });
+        }
+        if (Math.random() < 0.35) items.push({ kind: 'curio', x: w.x, y: w.y, bob: 0 });
+        S.stats.wrecks++;
+        missionEvent('wreck', 1);
+        addXp(15 * S.sector);
+        feedback('medium', w.x, w.y, '#ffd27a', { noStop: true });
+        jingle([440, 660, 880]);
+        w.wait = 70;
+      }
+    } else w.prog = Math.max(0, w.prog - dt * 0.5);
+  }
+
+  // ---- wormholes
+  wormCd -= dt;
+  for (let i = 0; i < worms.length; i++) {
+    const q = worms[i], d = dist(q.x, q.y, player.x, player.y);
+    if (d < 200) hint('worm');
+    if (d < 34 && wormCd <= 0) {
+      const o = worms[i ^ 1];
+      wormCd = 3;
+      if (sos && sos.follow) { sos.x = o.x; sos.y = o.y; }
+      player.x = o.x; player.y = o.y; cam.x = o.x; cam.y = o.y;
+      feedback('medium', o.x, o.y, '#b98bff', { flash: '190,140,255', noStop: true });
+      beep(200, 0.5, 'sine', 0.06, 900);
+      break;
+    }
+  }
+
+  // ---- black holes pull, but crystals circle around them
+  for (const h of holes) {
+    const d = dist(h.x, h.y, player.x, player.y);
+    if (d > 330) continue;
+    hint('hole');
+    const pull = 260 * Math.pow(1 - d / 330, 1.3) + 40, a = Math.atan2(h.y - player.y, h.x - player.x);
+    player.vx += Math.cos(a) * pull * dt * 4; player.vy += Math.sin(a) * pull * dt * 4;
+    if (d < 34) {
+      player.inv = 0;
+      hit(6, h.x, h.y);
+      player.vx *= 2; player.vy *= 2;
+      player.x = h.x - Math.cos(a) * 60; player.y = h.y - Math.sin(a) * 60;
+    }
+  }
+
+  updateBoss(dt, inBubble);
+
+  // ---- events: something happens every few minutes
+  if (event) {
+    event.t -= dt; event.tick -= dt;
+    if (event.type === 'stars' && event.tick <= 0) {
+      event.tick = 0.38;
+      const a = rand(0, TAU), v = rand(120, 190), b = rand(0.6, 1.0);
+      falling.push({ x: player.x + Math.cos(a) * rand(120, 460), y: player.y + Math.sin(a) * rand(120, 460), vx: Math.cos(b) * v, vy: Math.sin(b) * v, t: 0, life: 4.5 });
+    }
+    if (event.type === 'ship' && ship) {
+      ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+      if (event.tick <= 0) {
+        event.tick = 0.9;
+        ship.n++;
+        const o = { x: ship.x + rand(-30, 30), y: ship.y + rand(-30, 30), bob: rand(0, TAU) };
+        items.push(ship.n % 7 === 0 ? { kind: 'curio', ...o } : { kind: 'mat', extra: true, id: pick(['scrap', 'ore', 'ore', 'ice', 'crystal']), ...o });
+      }
+    }
+    if (event.t <= 0) { event = null; ship = null; eventT = rand(110, 180) * (1 - 0.12 * S.perk.event); }
+  } else if (S.modules.length >= 1 && !buildShow) {
+    eventT -= dt;
+    if (eventT <= 0) startEvent(pick(Object.keys(EVENTS)));
+  }
+  for (let i = falling.length - 1; i >= 0; i--) {
+    const f = falling[i];
+    f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt;
+    const d = dist(f.x, f.y, player.x, player.y);
+    if (d < 40 + magnetR() * 0.5) {
+      const n = Math.round(4 * recycleMult());
+      addCoins(n);
+      addText(f.x, f.y, '+' + n + ' 🪙', '#ffe27a', 19);
+      feedback('small', f.x, f.y, '#ffe27a');
+      beep(900 + (i % 6) * 90, 0.1, 'triangle', 0.05, 300);
+      missionEvent('star', 1);
+      falling.splice(i, 1);
+    } else if (f.t > f.life) falling.splice(i, 1);
+  }
+}
+
+function startEvent(type) {
+  event = { type, t: EVENTS[type].dur, tick: 0 };
+  if (type === 'ship') {
+    // crosses the sector and always comes past the station
+    const a = rand(0, TAU), off = rand(420, 620), v = 78;
+    ship = { x: -Math.sin(a) * off - Math.cos(a) * 900, y: Math.cos(a) * off - Math.sin(a) * 900, vx: Math.cos(a) * v, vy: Math.sin(a) * v, n: 0 };
+  }
+  banner(EVENTS[type].icon, t('ev_' + type), t('evdesc_' + type), '#ffd84d');
+  jingle([784, 988, 1175, 1568], 'triangle', 0.05);
+}
+
+// The guardian cannot be shot. It charges in a straight line, and three crashes into meteorites beat it.
+function updateBoss(dt, inBubble) {
+  const e = boss;
+  if (!e) return;
+  e.wob += dt * 3;
+  const dp = dist(e.x, e.y, player.x, player.y), home = dist(e.x, e.y, e.hx, e.hy);
+  if (dp < 620) hint('boss');
+  if (e.state === 'idle') {
+    const d = Math.max(1, home), v = home > 20 ? 110 : 0;
+    e.x += (e.hx - e.x) / d * v * dt; e.y += (e.hy - e.y) / d * v * dt;
+    e.t -= dt;
+    if (dp < 480 && e.t <= 0 && !inBubble) { e.state = 'aim'; e.t = 1.1; beep(130, 0.7, 'sawtooth', 0.07, 160); }
+    if (dp > 1100 && e.hp < 3) e.hp = 3;
+  } else if (e.state === 'aim') {
+    if (e.t > 0.3) { const a = Math.atan2(player.y - e.y, player.x - e.x); e.ax = Math.cos(a); e.ay = Math.sin(a); }
+    e.t -= dt;
+    if (e.t <= 0) { e.state = 'dash'; e.t = 1.05; }
+  } else if (e.state === 'dash') {
+    e.x += e.ax * 620 * dt; e.y += e.ay * 620 * dt;
+    e.t -= dt;
+    if (dp < 62 && player.inv <= 0) hit(7, e.x, e.y);
+    const r = rocks.find(q => !(q.dead > 0) && dist(q.x, q.y, e.x, e.y) < q.r + 48);
+    if (r) {
+      r.dead = 14;
+      e.hp--;
+      e.state = 'stun'; e.t = 2.4;
+      feedback('large', r.x, r.y, '#ff9d5c', { flash: '255,200,120' });
+      beep(90, 0.5, 'sawtooth', 0.09, -40);
+      addText(e.x, e.y - 40, '💥 ' + (3 - e.hp) + '/3', '#ffe27a', 26);
+      if (e.hp <= 0) { bossDown(e); return; }
+    } else if (e.t <= 0 || Math.hypot(e.x, e.y) < bubbleR() + 60) { e.state = 'stun'; e.t = 1.3; }
+  } else if (e.state === 'stun') {
+    e.t -= dt;
+    if (e.t <= 0) { e.state = 'idle'; e.t = 0.4; }
+  }
+}
+
+function bossDown(e) {
+  boss = null;
+  S.bossSector = S.sector;
+  S.stats.bosses++;
+  S.shards += 2;
+  const coins = round5(200 * recycleMult());
+  addCoins(coins);
+  for (let i = 0; i < 3; i++) items.push({ kind: 'curio', x: e.x + rand(-70, 70), y: e.y + rand(-70, 70), bob: rand(0, TAU) });
+  for (let i = 0; i < 12; i++) items.push({ kind: 'mat', extra: true, id: 'crystal', x: e.x + rand(-110, 110), y: e.y + rand(-110, 110), bob: rand(0, TAU) });
+  banner('🐙', t('bossDown'), '+' + coins + ' 🪙  +2 💠', '#c98bff');
+  feedback('large', e.x, e.y, '#c98bff', { flash: '220,180,255' });
+  for (let i = 0; i < 3; i++) burst(e.x, e.y, pick(['#ffd84d', '#ff8ad1', '#c98bff']), 25, 380);
+  jingle([392, 523, 659, 784, 1047, 1319, 1568]);
+  addXp(100 * S.sector);
+  save();
 }
 
 function updateFoes(dt, inBubble) {
@@ -1230,7 +1640,8 @@ function computeOffline() {
 }
 
 // ---------------------------------------------------------------- cutscene
-const CUT_A = 2.6, CUT_B = 6.0, CUT_END = 8.6;
+const CUT_F = 2.6;                              // the astronaut runs out of air, right where they are
+const CUT_A = CUT_F + 3.2, CUT_B = CUT_A + 4.2, CUT_END = CUT_B + 3.0;
 
 function startCutscene() {
   mode = 'cut';
@@ -1241,11 +1652,15 @@ function startCutscene() {
   $('hud').hidden = true;
   S.rescues++;
   save();
-  beep(500, 0.5, 'sawtooth', 0.05, -380);
+  banners = [];
+  beep(420, 1.6, 'sine', 0.06, -330);
+  for (let i = 0; i < 4; i++) beep(70, 0.16, 'sine', 0.12, -15, i * 0.55 + i * i * 0.05);   // a slowing heart
 }
 
 function endCutscene() {
+  if (sos) sos.follow = false;
   resetPlayer();
+  fx = []; parts = [];
   mode = 'play';
   warn = false;
   $('hud').hidden = false;
@@ -1253,7 +1668,19 @@ function endCutscene() {
 
 function updateCut(dt) {
   const before = cutT;
+  if (S.rescues > 3) dt *= 1.5;                          // after a few times the film gets shorter
   cutT += dt;
+  updateFx(dt);
+  if (cutT < CUT_F) {
+    player.vx *= Math.exp(-1.2 * dt); player.vy *= Math.exp(-1.2 * dt);
+    player.x += player.vx * dt; player.y += player.vy * dt;
+    if (Math.floor(cutT * 7) !== Math.floor(before * 7) && parts.length < 300) {     // last bubbles of air
+      const a = player.ang + rand(-0.5, 0.5);
+      parts.push({ x: player.x + Math.cos(a) * 10, y: player.y + Math.sin(a) * 10, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50, t: 0, life: 1.1, size: rand(3, 6), color: '#bfefff' });
+    }
+    cam.x += (player.x - cam.x) * Math.min(1, dt * 5); cam.y += (player.y - cam.y) * Math.min(1, dt * 5);
+    return;
+  }
   if (cutT < CUT_A && Math.floor(cutT * 3) !== Math.floor(before * 3)) {
     beep(Math.floor(cutT * 3) % 2 ? 660 : 880, 0.25, 'sine', 0.04);     // siren
   }
@@ -1511,11 +1938,11 @@ function drawRock(r) {
     if (i) ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d); else ctx.moveTo(Math.cos(a) * d, Math.sin(a) * d);
   }
   ctx.closePath();
-  ctx.fillStyle = '#a9826a'; ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';
+  ctx.fillStyle = '#4a2f3d'; ctx.strokeStyle = '#ff5a36'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
   ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#c29b82';
+  ctx.fillStyle = '#ff8a3c';
   ctx.beginPath(); ctx.arc(-r.r * 0.15, -r.r * 0.45, r.r * 0.28, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#8a6652';
+  ctx.fillStyle = '#ff5a36';
   ctx.beginPath(); ctx.arc(-r.r * 0.3, -r.r * 0.1, r.r * 0.2, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.arc(r.r * 0.3, r.r * 0.3, r.r * 0.15, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.arc(r.r * 0.3, -r.r * 0.35, r.r * 0.1, 0, TAU); ctx.fill();
@@ -1639,7 +2066,8 @@ function drawWorld() {
     }
   }
 
-  for (const r of rocks) if (vis(r.x, r.y, r.r)) drawRock(r);
+  for (const r of rocks) if (!(r.dead > 0) && vis(r.x, r.y, r.r)) drawRock(r);
+  drawExtras((x, y) => [x, y, 0], q => vis(q[0], q[1], 330), 1);
   for (const e of foes) if (vis(e.x, e.y, 440)) drawFoe(e);
 
   for (const b of bullets) {
@@ -1740,15 +2168,37 @@ function toScreen(x, y, h = 0) {
   return [W / 2 + (x - cam.x) * zoom, H / 2 + (y - cam.y) * zoom, 0];
 }
 
-function drawWorld3D() {
+// what the title screen shows behind the menu: a finished station
+const SHOW = { S: null };
+function showcase() {
+  if (!SHOW.S) {
+    SHOW.S = Object.assign(freshState(), {
+      sector: S.sector, modules: MODULES.map(m => m.id),
+      crew: S.crew.length >= 4 ? S.crew : CREW.slice(0, 5).map(c => c.id),
+      decor: DECOR.slice(0, 8).map(d => d.id), seen: S.seen
+    });
+  }
+  return SHOW.S;
+}
+
+function render3D() {
   const V = window.View3D;
   const s = trauma * trauma * S.shake;
+  const title = mode === 'title';
   V.render({
-    W, H, zoom, time, mode, S, MODULES, padPos, nextModule, modCost, canAffordNext,
-    worldId, worldR: worldR(), bubbleR: bubbleR(), cam, player, items, rocks, foes, zones, bullets, parts, drone,
-    hasDrone: has('drone'),
+    W, H, zoom, time, mode, S: title ? showcase() : S, CREW, CURIOS, RARITY, MODULES, padPos, nextModule, modCost, canAffordNext,
+    worldId, worldR: worldR(), bubbleR: title ? 308 : bubbleR(), cam, player, items, rocks, foes, zones, bullets, parts, drone,
+    hasDrone: title || has('drone'), wrecks, worms, holes, falling, boss, sos, ship, event,
+    show: showK(), buildShow, buildPos, reduceFlash: S.reduceFlash,
+    cut: mode === 'cut' ? { t: cutT, F: CUT_F, A: CUT_A, B: CUT_B, END: CUT_END } : null,
     shake: { x: 14 * s * Math.sin(shakeT * 1.7) / zoom, y: 10 * s * Math.sin(shakeT * 2.3) / zoom, roll: 0.03 * s * Math.sin(shakeT * 1.1) }
   });
+}
+
+function drawWorld3D() {
+  const V = window.View3D;
+  render3D();
+  if (mode === 'title') return;
   const k = V.ppu;                                  // screen pixels per world unit near the astronaut
   const P = (x, y, h = 0) => V.project(x, y, h);
   const on = q => q[2] < 1 && q[0] > -80 && q[0] < W + 80 && q[1] > -80 && q[1] < H + 80;
@@ -1757,6 +2207,8 @@ function drawWorld3D() {
     const q = P(z.x, z.y, 30);
     if (on(q)) { ctx.globalAlpha = 0.75; emoji('☢️', q[0], q[1], 40 * k); ctx.globalAlpha = 1; }
   }
+
+  drawExtras(P, on, k);
 
   // next building site: name and what is still missing
   const n = nextModule();
@@ -1850,6 +2302,64 @@ function drawWorld3D() {
   }
 }
 
+// labels for wrecks, wormholes, lost astronauts and the guardian, shared by both views
+function drawExtras(P, on, k) {
+  for (const w of wrecks) {
+    if (w.wait > 0) continue;
+    const q = P(w.x, w.y, 20);
+    if (!on(q)) continue;
+    if (!use3D()) emoji('🛰️', q[0], q[1], 54 * k);
+    if (w.prog > 0) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(8,12,40,0.6)'; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 58 * k, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 58 * k, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(w.prog, 0, 1)); ctx.stroke();
+      emoji('🔧', q[0], q[1] - 70 * k, 20);
+    }
+  }
+  if (!use3D()) {
+    for (const w of worms) { const q = P(w.x, w.y); if (on(q)) emoji('🌀', q[0], q[1], 70 * k); }
+    for (const h of holes) {
+      const q = P(h.x, h.y);
+      if (!on(q)) continue;
+      ctx.strokeStyle = 'rgba(255,170,90,0.4)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 330 * k, 0, TAU); ctx.stroke();
+      ctx.fillStyle = '#000'; ctx.strokeStyle = '#ffb45c'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 34 * k, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    for (const f of falling) { const q = P(f.x, f.y); if (on(q)) emoji('🌠', q[0], q[1], 28); }
+    if (ship) { const q = P(ship.x, ship.y); emoji('🚚', q[0], q[1], 60 * k); }
+    if (sos) { const q = P(sos.x, sos.y); if (on(q)) emoji('🧑‍🚀', q[0], q[1], 34 * k); }
+    if (boss) { const q = P(boss.x, boss.y); if (on(q)) emoji('🐙', q[0], q[1], 110 * k); }
+  }
+  if (boss) {
+    const e = boss, q = P(e.x, e.y, 60);
+    if (e.state === 'aim') {
+      const a = P(e.x, e.y, 6), b = P(e.x + e.ax * 640, e.y + e.ay * 640, 6);
+      ctx.strokeStyle = `rgba(255,90,120,${S.reduceFlash ? 0.5 : 0.4 + 0.3 * Math.sin(time * 26)})`; ctx.lineWidth = 60 * k; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    if (on(q)) {
+      label('💜'.repeat(e.hp) + '🖤'.repeat(3 - e.hp), q[0], q[1] - 58 * k, 20);
+      if (e.state === 'stun') emoji('💫', q[0], q[1] - 30 * k, 34);
+    }
+  }
+  if (sos) {
+    const q = P(sos.x, sos.y, 50);
+    if (sos.follow) label(t('crew_' + sos.crew.id), q[0], q[1] - 14, 14, sos.crew.color);
+    else if (mode === 'play') {
+      // edge pointer, so the signal can be followed from anywhere
+      const c = P(player.x, player.y, 0), z = P(sos.x, sos.y, 0);
+      if (z[0] < 40 || z[0] > W - 40 || z[1] < 120 || z[1] > H - 40) {
+        const a = Math.atan2(sos.y - player.y, sos.x - player.x);
+        const r = Math.min((W / 2 - 44) / Math.max(0.01, Math.abs(Math.cos(a))), (H / 2 - 130) / Math.max(0.01, Math.abs(Math.sin(a))));
+        label('🆘 ' + Math.round(dist(sos.x, sos.y, player.x, player.y) / 10) * 10 + ' m', W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, 15, '#ffb3b3');
+      } else label('🆘', z[0], z[1] - 60 * k, 20 + Math.sin(time * 6) * 2);
+    }
+  }
+}
+
 function drawBanner() {
   const b = banners[0];
   if (!b) return;
@@ -1863,11 +2373,12 @@ function drawBanner() {
   const size = clamp(W / 22, 16, 24);
   ctx.save();
   ctx.globalAlpha = clamp(alpha, 0, 1);
-  ctx.translate(W / 2, Math.max(150, H * 0.24));
+  const side = W < 600 && mode === 'play' ? 62 : 0;        // keep clear of the buttons on phones
+  ctx.translate((W - side) / 2, Math.max(W < 600 ? 190 : 150, H * 0.24));
   ctx.scale(sc, sc);
   ctx.font = '800 ' + size + 'px ' + FONT;
   const tw = Math.max(ctx.measureText(b.title).width, b.sub ? ctx.measureText(b.sub).width * 0.8 : 0);
-  const w = Math.min(W - 24, tw + size * 3.6), h = size * (b.sub ? 3.1 : 2.2);
+  const w = Math.min(W - 24 - side, tw + size * 3.6), h = size * (b.sub ? 3.1 : 2.2);
   ctx.fillStyle = 'rgba(8,12,40,0.35)'; rrect(-w / 2 + 3, -h / 2 + 6, w, h, h / 2.4); ctx.fill();
   ctx.fillStyle = '#fff8ea'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
   rrect(-w / 2, -h / 2, w, h, h / 2.4); ctx.fill(); ctx.stroke();
@@ -1943,6 +2454,10 @@ function drawOverlay() {
       ctx.fillStyle = it.kind === 'curio' ? '#ffe27a' : '#d7a3ff';
       ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
+    for (const [list, c, r] of [[wrecks.filter(w => !(w.wait > 0)), '#ffd27a', 2.6], [worms, '#b98bff', 3.6], [holes, '#ff9d3c', 3.6], [boss ? [boss] : [], '#ff3b6b', 5], [sos ? [sos] : [], '#ffffff', 3.6]]) {
+      ctx.fillStyle = c;
+      for (const o of list) { const [x, y] = px(o.x, o.y); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+    }
     for (const e of foes) {
       if (e.state === 'dead') continue;
       const [x, y] = px(e.x, e.y);
@@ -1996,11 +2511,32 @@ function drawCutscene() {
   const cx = W / 2, cy = H / 2;
   const ease = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
   let caption, fade = 0;
+  const T1 = cutT - CUT_F;
 
-  if (cutT < CUT_A) {
+  if (use3D()) {                                          // the film itself is drawn by view3d.js
+    caption = cutT < CUT_F ? t('cut0') : cutT < CUT_A ? t('cut1') : cutT < CUT_B ? t('cut2') : t('cut3');
+    for (const c of [CUT_A, CUT_B]) fade = Math.max(fade, 1 - Math.abs(cutT - c) / 0.4);
+    fade = Math.max(fade, (cutT - (CUT_END - 0.35)) / 0.35);
+    if (cutT < CUT_F) {                                   // sight narrows
+      const k = clamp(cutT / CUT_F, 0, 1), m = Math.hypot(W, H) / 2;
+      const g = ctx.createRadialGradient(cx, cy, m * (0.85 - 0.6 * k), cx, cy, m * (1.25 - 0.55 * k));
+      g.addColorStop(0, 'rgba(4,6,24,0)'); g.addColorStop(1, `rgba(4,6,24,${0.95 * k})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+  } else if (cutT < CUT_F) {
+    drawSpace(cam.x * zoom, cam.y * zoom);
+    drawWorld();
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(cutT * 2.2 + player.ang); ctx.scale(zoom * 1.3, zoom * 1.3);
+    drawAstronaut(false, false);
+    ctx.restore();
+    emoji('💫', cx, cy - 46 + Math.sin(cutT * 6) * 4, 30);
+    ctx.fillStyle = `rgba(4,6,24,${0.5 * cutT / CUT_F})`; ctx.fillRect(0, 0, W, H);
+    caption = t('cut0');
+  } else if (cutT < CUT_A) {
     // 1: the rescue rocket picks up the astronaut
-    drawSpace(cutT * 60, 0);
-    const k = ease((cutT - 0.3) / 1.6);
+    drawSpace(T1 * 60, 0);
+    const k = ease((T1 - 0.3) / 1.6);
     const rx = -30 * u + (cx - 14 * u + 30 * u) * k;
     ctx.save();
     ctx.translate(cx + 4 * u, cy + Math.sin(cutT * 2) * u);
@@ -2010,7 +2546,7 @@ function drawCutscene() {
     emoji('💫', cx + 4 * u, cy - 10 * u + Math.sin(cutT * 5) * u, 6 * u);
     drawRocket(rx, cy + 2 * u, u / 4.5, 0);
     caption = t('cut1');
-    fade = Math.max(1 - cutT / 0.4, (cutT - (CUT_A - 0.35)) / 0.35);
+    fade = Math.max(1 - T1 / 0.4, (cutT - (CUT_A - 0.35)) / 0.35);
   } else if (cutT < CUT_B) {
     // 2: the space hospital
     const lt = cutT - CUT_A, k = lt / (CUT_B - CUT_A);
@@ -2111,7 +2647,11 @@ function wrapLabel(text, x, y, size, maxW) {
 
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (mode === 'cut') { drawCutscene(); return; }
+  if (mode === 'cut') {
+    if (use3D()) { document.getElementById('gl').style.display = 'block'; ctx.clearRect(0, 0, W, H); render3D(); }
+    drawCutscene();
+    return;
+  }
   const gl = document.getElementById('gl');
   if (use3D()) {
     if (gl) gl.style.display = 'block';
@@ -2168,7 +2708,9 @@ window.__game = {
   get banners() { return banners.length; },
   get items() { return items; },
   get counts() { return { items: items.length, rocks: rocks.length, foes: foes.length, zones: zones.length, parts: parts.length }; },
-  xpNeed, upCost, achReward, newMission,
+  xpNeed, upCost, achReward, newMission, startEvent, startCutscene, modCost,
+  get extras() { return { wrecks, worms, holes, falling, boss, sos, ship, event, rocks, zones, foes }; },
+  setCut(v) { cutT = v; }, buildModule(i) { buildModule(MODULES[i], padPos(i)); }, eventNow() { eventT = 0; },
   wipe() { noSave = true; localStorage.removeItem(SAVE_KEY); location.reload(); },
   step(dt, n = 1) { for (let i = 0; i < n; i++) { time += dt; if (mode === 'play' && !paused) update(dt); else if (mode === 'cut') updateCut(dt); } }
 };
