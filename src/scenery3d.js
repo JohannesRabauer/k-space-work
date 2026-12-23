@@ -489,3 +489,56 @@ export function bake(root) {
   for (const o of movers) if (!o.isMesh && !o.isSprite) bake(o);
   return root;
 }
+
+// ---------------------------------------------------------------- later sectors and the finale
+export function makeAirBlossom() {
+  const g = new THREE.Group(), petals = new THREE.Group();
+  for (let i = 0; i < 6; i++) { const p = ball(lam('#8df3e0', { emissive: '#1f7a6a' }), 1, 0, 0, 0), a = i * TAU / 6; p.scale.set(15, 5, 8); p.position.set(Math.cos(a) * 15, 0, Math.sin(a) * 15); p.rotation.y = -a; petals.add(p); }
+  petals.add(ball(basic('#fff3a6'), 8, 0, 4, 0));
+  const shell = ball(new THREE.MeshPhongMaterial({ color: '#bffcf2', transparent: true, opacity: 0.28, shininess: 100, depthWrite: false }), 36, 0, 6, 0);
+  dyn(petals); g.add(petals, shell, glow('#5ff0d8', 190, 0.6));
+  g.userData = { petals, shell };
+  return g;
+}
+const arrowTex = canvasTex(256, 128, g => {
+  g.lineWidth = 17; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.beginPath(); g.moveTo(80, 24); g.lineTo(132, 64); g.lineTo(80, 104); g.stroke();
+  for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(255,255,255,${0.15 + Math.random() * 0.4})`; g.fillRect(Math.random() * 256, Math.random() * 128, 18 + Math.random() * 40, 2); }
+});
+export function makeStream(q) {
+  const map = arrowTex.clone(); map.wrapS = THREE.RepeatWrapping; map.repeat.set(Math.round(q.len / 190), 1); map.needsUpdate = true;
+  const g = new THREE.Group();
+  const o = mesh(new THREE.PlaneGeometry(q.len, q.w * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, color: '#59d8ff', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  g.add(o);
+  for (const s of [-1, 1]) g.add(mesh(new THREE.PlaneGeometry(q.len, 5).rotateX(-Math.PI / 2), basic('#7df0ff', { transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 0, 0, s * q.w));
+  g.position.set(q.x, -4, q.y); g.rotation.y = -q.ang;
+  g.userData.map = map;
+  return g;
+}
+export function makeEmber() {                             // falling piece of the ember rain with its warning ring
+  const g = new THREE.Group(), rock = new THREE.Group();
+  rock.add(mesh(new THREE.DodecahedronGeometry(17), basic('#ff6a2a')), glow('#ff7a3c', 130, 0.9));
+  const tail = mesh(new THREE.ConeGeometry(14, 170, 10, 1, true), basic('#ffb02e', { transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 90, 0); rock.add(tail);
+  const ring = mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), basic('#ff3b2f', { transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+  const disc = mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), basic('#ff3b2f', { transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+  g.add(rock, ring, disc); g.userData = { rock, ring, disc };
+  return g;
+}
+export function makeComet() {
+  const g = new THREE.Group(), core = mesh(new THREE.IcosahedronGeometry(24), lam('#d8fbff', { emissive: '#3fb8d8', flatShading: true }));
+  const tail = mesh(new THREE.ConeGeometry(40, 520, 18, 1, true), basic('#8df3ff', { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), -270, 0, 0); tail.rotation.z = Math.PI / 2;
+  const ring = mesh(new THREE.RingGeometry(147, 151, 64).rotateX(-Math.PI / 2), basic('#8df3ff', { transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+  g.add(core, tail, ring, glow('#8df3ff', 260, 1)); g.userData = { core, ring };
+  return g;
+}
+export function makeSauerstern() {                        // the star the whole game is about
+  const g = new THREE.Group(), shape = new THREE.Shape();
+  for (let i = 0; i <= 10; i++) { const a = i * TAU / 10 + Math.PI / 2, r = i % 2 ? 0.52 : 1; shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.22, bevelEnabled: true, bevelSize: 0.09, bevelThickness: 0.12, bevelSegments: 3 }); geo.center();
+  const star = mesh(geo, new THREE.MeshPhongMaterial({ color: '#ffd84d', emissive: '#c07a00', specular: '#fff8d0', shininess: 70 })); star.scale.setScalar(52);
+  const a = glow('#ffd84d', 420, 0.75), b = glow('#7df0ff', 760, 0.3), rays = new THREE.Group();
+  for (let i = 0; i < 10; i++) { const r = mesh(new THREE.PlaneGeometry(16, 420), basic('#ffe9a8', { transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); r.rotation.z = i * TAU / 10; rays.add(r); }
+  rays.position.z = -14;
+  g.add(b, a, rays, star); g.userData = { star, rays, a, b };
+  return g;
+}

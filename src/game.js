@@ -43,7 +43,7 @@ const CURIOS = {
   unicorn: ['🦄', 4], dragon: ['🐉', 4], invader: ['👾', 4]
 };
 const CURIO_IDS = Object.keys(CURIOS);
-const CURIO_TARGET = 10;
+const CURIO_TARGET = 7;
 
 const MODULES = [
   { id: 'oxygen',   icon: '💨', color: '#6fd8ff', cost: { scrap: 8 } },
@@ -57,12 +57,12 @@ const MODULES = [
 
 // costs grow geometrically, so early levels come fast and late ones are a real goal
 const UPGRADES = {
-  tank:   { icon: '🫁', max: 15, base: 30,  grow: 1.75 },
-  jet:    { icon: '🚀', max: 12, base: 40,  grow: 1.8 },
-  magnet: { icon: '🧲', max: 12, base: 30,  grow: 1.75 },
-  luck:   { icon: '🍀', max: 10, base: 60,  grow: 1.8 },
-  shield: { icon: '🛡️', max: 5,  base: 120, grow: 1.9, needs: 'shieldUnlocked', lockKey: 'shieldLocked' },
-  drone:  { icon: '🛸', max: 8,  base: 150, grow: 1.7, needs: 'droneUnlocked', lockKey: 'droneLocked' }
+  tank:   { icon: '🫁', max: 15, base: 30,  grow: 1.85 },
+  jet:    { icon: '🚀', max: 12, base: 40,  grow: 1.95 },
+  magnet: { icon: '🧲', max: 12, base: 30,  grow: 1.9 },
+  luck:   { icon: '🍀', max: 10, base: 60,  grow: 2 },
+  shield: { icon: '🛡️', max: 5,  base: 120, grow: 2.6, needs: 'shieldUnlocked', lockKey: 'shieldLocked' },
+  drone:  { icon: '🛸', max: 10, base: 150, grow: 1.9, needs: 'droneUnlocked', lockKey: 'droneLocked' }
 };
 const UP_IDS = Object.keys(UPGRADES);
 
@@ -116,8 +116,8 @@ const DECOR = [
   { id: 'aquarium', icon: '🐠', cost: 6000 },
   { id: 'telescope', icon: '🔭', cost: 12000 },
   { id: 'statue',  icon: '🗽', cost: 25000 },
-  { id: 'halo',    icon: '💫', cost: 50000 },
-  { id: 'crown',   icon: '👑', cost: 100000 }
+  { id: 'halo',    icon: '💫', cost: 80000 },
+  { id: 'crown',   icon: '👑', cost: 200000 }
 ];
 // bought with star shards, which only come from finished sectors and guardians
 const PERKS = {
@@ -129,7 +129,12 @@ const PERKS = {
   start: { icon: '🏗️', max: 5 }
 };
 const PERK_IDS = Object.keys(PERKS);
-const EVENTS = { stars: { icon: '🌠', dur: 25 }, rush: { icon: '⚡', dur: 35 }, ship: { icon: '🚚', dur: 24 } };
+const EVENTS = {
+  stars: { icon: '🌠', dur: 25, from: 1 }, rush: { icon: '⚡', dur: 35, from: 1 }, ship: { icon: '🚚', dur: 24, from: 1 },
+  storm: { icon: '☄️', dur: 20, from: 6 }, comet: { icon: '💫', dur: 26, from: 7 }
+};
+// the big goal: in this sector the last building site is not a gate but the star itself
+const STAR_SECTOR = 8;
 
 const RANK_AT = [1, 3, 5, 8, 12, 16, 20, 30];
 const SECTOR_HUES = [228, 268, 195, 330, 160, 20, 290, 210];
@@ -174,6 +179,9 @@ function freshState() {
     bossSector: 0,
     day: '',
     dayN: 0,
+    galaxy: 0,
+    won: 0,
+    playT: 0,
     hints: {}
   };
 }
@@ -223,9 +231,9 @@ const droneSpeed = () => 170 + 35 * S.up.drone;
 const bubbleR = () => (has('oxygen') ? 260 + 8 * (S.modules.length - 1) : 190);
 const worldR = () => 2600 + 250 * (S.sector - 1);
 // steep at first, gentler later, so far sectors stay a goal and never become a wall
-const costMult = () => Math.pow(2.3, Math.min(S.sector - 1, 2)) * Math.pow(1.6, Math.max(0, S.sector - 3));
+const costMult = () => Math.pow(2.3, Math.min(S.sector - 1, 2)) * Math.pow(1.35, Math.max(0, S.sector - 3)) * (1 + 0.5 * S.galaxy);
 const recycleMult = () => (has('recycler') ? 1.5 : 1) * (1 + 0.25 * (S.sector - 1)) * (1 + 0.02 * (S.level - 1))
-  * (1 + 0.1 * S.perk.coin + 0.03 * S.decor.length + (crewHas('pip') ? 0.15 : 0));
+  * (1 + 0.25 * S.galaxy) * (1 + 0.1 * S.perk.coin + 0.03 * S.decor.length + (crewHas('pip') ? 0.15 : 0));
 const matValue = id => Math.round(MATS[id].value * recycleMult());
 const curioValue = id => Math.round(RARITY[CURIOS[id][1]].value * recycleMult());
 const upCost = id => Math.round(UPGRADES[id].base * Math.pow(UPGRADES[id].grow, S.up[id]));
@@ -236,6 +244,11 @@ const rankTitle = () => {
   for (let k = 0; k < RANK_AT.length; k++) if (S.level >= RANK_AT[k]) i = k;
   return tList('ranks')[i];
 };
+// how much of the game has been unlocked; in a new galaxy everything is there from the start
+const depth = () => (S.galaxy ? STAR_SECTOR : S.sector);
+const starTime = () => S.sector === STAR_SECTOR && S.won <= S.galaxy;
+const STAR = { id: 'gate', key: 'star', icon: '🌟', color: '#ffd84d', cost: { scrap: 80, ore: 50, ice: 35, crystal: 28 } };
+const starMap = () => Array.from({ length: STAR_SECTOR }, (_, i) => `<i class="${i < S.sector - 1 || S.won > S.galaxy ? 'lit' : i === S.sector - 1 ? 'now' : ''}">${i === STAR_SECTOR - 1 ? '🌟' : '★'}</i>`).join('');
 const sectorName = () => { const l = tList('sectorNames'); return l[(S.sector - 1) % l.length]; };
 function modCost(m) {
   const out = {};
@@ -272,7 +285,7 @@ function collideStation(px, py, dt, moving) {
 
 function nextModule() {
   const i = S.modules.length;
-  return i < MODULES.length ? { m: MODULES[i], pos: padPos(i), i } : null;
+  return i < MODULES.length ? { m: i === MODULES.length - 1 && starTime() ? STAR : MODULES[i], pos: padPos(i), i } : null;
 }
 function canAffordNext() {
   const n = nextModule();
@@ -300,6 +313,7 @@ let worldId = 0;
 let offline = null;
 // things that turn up step by step
 let wrecks = [], worms = [], holes = [], falling = [], boss = null, sos = null, ship = null;
+let airs = [], streams = [], storm = [], comet = null, curioAt = 0, showDur = 3.4, doneT = 0;
 let event = null, eventT = 80, wormCd = 0, buildShow = 0, buildPos = { x: 0, y: 0 }, fireT = 0;
 const keys = {};
 let joy = null;
@@ -361,6 +375,12 @@ function placeWreck(w) {
   return Object.assign(w, { x: p.x, y: p.y, prog: 0, wait: 0, rot: rand(0, TAU), type: Math.floor(rand(0, 3)) });
 }
 
+// air blossoms: a gulp of oxygen far from home
+function placeAir(a) {
+  const p = randomPoint(950, worldR() * 0.92);
+  return Object.assign(a, { x: p.x, y: p.y, wait: 0, bob: rand(0, TAU) });
+}
+
 function makeFoe(i) {
   const p = randomPoint(1250, worldR() - 120);
   const dasher = S.sector >= 2 && i % 5 < Math.min(3, S.sector - 1);
@@ -370,7 +390,7 @@ function makeFoe(i) {
 function genWorld() {
   worldId++;
   wrecks = []; worms = []; holes = []; falling = []; boss = null; sos = null; ship = null;
-  event = null; eventT = 80; buildShow = 0;
+  event = null; eventT = 80; buildShow = 0; airs = []; streams = []; storm = []; comet = null; curioAt = 0;
   items = []; rocks = []; foes = []; zones = []; fx = []; parts = []; bullets = [];
   resetPlayer();
   const nz = 4 + S.sector;
@@ -389,6 +409,11 @@ function genWorld() {
   if (S.sector >= 2) {                                   // wormholes: a shortcut into the deep
     const a = rand(0, TAU), b = a + rand(1.5, 4.5), far = worldR() * 0.72;
     worms.push({ x: Math.cos(a) * 480, y: Math.sin(a) * 480 }, { x: Math.cos(b) * far, y: Math.sin(b) * far });
+  }
+  if (depth() >= 4) for (let i = 0; i < 6 + S.sector; i++) airs.push(placeAir({}));
+  if (depth() >= 5) for (let i = 0; i < 6; i++) {          // star streams: every second one leads home
+    const a = (i + rand(0, 0.7)) * TAU / 6, d = rand(1150, worldR() * 0.62);
+    streams.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, ang: a + (i % 2 ? Math.PI : 0) + rand(-0.3, 0.3), len: rand(800, 1100), w: 85 });
   }
   if (S.sector >= 3) for (let i = 0; i < Math.min(4, S.sector - 1); i++) {
     const p = randomPoint(1000, worldR() - 350);
@@ -630,6 +655,12 @@ function checkAch() {
   }
 }
 
+// some finds only exist from a certain sector on, so every sector has something new for the album
+function curioFrom(id) {
+  const tier = CURIOS[id][1], i = CURIO_IDS.filter(q => CURIOS[q][1] === tier).indexOf(id);
+  return tier === 4 ? 2 + 2 * i : tier === 3 ? 1 + 2 * i : 1 + i;
+}
+
 function rollCurio(distFrac, minTier = 0) {
   const forceRare = S.pity >= PITY;
   let total = 0;
@@ -641,7 +672,8 @@ function rollCurio(distFrac, minTier = 0) {
   let roll = Math.random() * total, tier = 0;
   for (let i = 0; i < w.length; i++) { roll -= w[i]; if (roll <= 0) { tier = i; break; } }
   S.pity = tier >= 2 ? 0 : S.pity + 1;
-  const pool = CURIO_IDS.filter(id => CURIOS[id][1] === tier);
+  let pool = CURIO_IDS.filter(id => CURIOS[id][1] === tier && curioFrom(id) <= depth());
+  if (!pool.length) pool = CURIO_IDS.filter(id => CURIOS[id][1] === tier - 1 && curioFrom(id) <= depth());
   const unseen = pool.filter(id => !S.seen.includes(id));
   return pick(unseen.length && Math.random() < 0.6 ? unseen : pool);
 }
@@ -677,15 +709,15 @@ const langRow = () => `<div class="setrow"><span>${t('language')}</span><span cl
 
 function renderPanel() {
   const body = $('modalBody');
-  const closable = !['title', 'done', 'welcome', 'daily'].includes(panel);
+  const closable = !['title', 'done', 'finale', 'welcome', 'daily'].includes(panel);
   $('modalClose').hidden = !closable;
   let html = '';
   if (panel === 'title') {
     $('modalTitle').textContent = t('title');
     html = `<div class="logo"><span class="logo-o2">O₂</span><h1>${[...t('title')].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</h1><p>${t('intro')}</p></div>
       <div class="titlebox">
-      ${S.started ? `<p class="saveline">🌀 ${t('sector', { n: S.sector })} · ⭐ ${S.level} ${rankTitle()} · 🧑‍🚀 ${S.crew.length}/${CREW.length} · 📖 ${S.seen.length}/${CURIO_IDS.length}</p>` : `<div class="how">
-        <div><b>⚙️</b>${t('how1')}</div><div><b>💨</b>${t('how2')}</div><div><b>🏗️</b>${t('how3')}</div></div>`}
+      ${S.started ? `<div class="starmap">${starMap()}</div><p class="saveline">${S.galaxy ? '🌌 ' + (S.galaxy + 1) + ' · ' : ''}🌀 ${t('sector', { n: S.sector })} · ⭐ ${S.level} ${rankTitle()} · 🧑‍🚀 ${S.crew.length}/${CREW.length} · 📖 ${S.seen.length}/${CURIO_IDS.length}</p>` : `<div class="how">
+        <div><b>⚙️</b>${t('how1')}</div><div><b>💨</b>${t('how2')}</div><div><b>🏗️</b>${t('how3')}</div></div><p class="saveline goal">🌟 ${t('goalStar')}</p>`}
       <button class="btn big play" data-act="start">▶ ${S.started ? t('resume') : t('start')}</button>
       <p class="ctl">${t('controls')}</p>
       <div class="titlerow">
@@ -721,11 +753,18 @@ function renderPanel() {
       html += `<div class="row ${own ? '' : 'dim'}"><span class="ico"><i class="suit" style="background:${own ? c.color : '#b9c2d6'}">${own ? c.icon : '?'}</i></span>
         <div class="grow"><b>${own ? t('crew_' + c.id) : '? ? ?'}</b><small>${own ? t('crewdesc_' + c.id) : t('crewMissing')}</small></div></div>`;
     }
+  } else if (panel === 'finale') {
+    $('modalTitle').textContent = '🌟 ' + t('starLit');
+    const h = Math.floor(S.playT / 3600), min = Math.floor(S.playT / 60) % 60;
+    html = `<div class="starmap big">${starMap()}</div><p>${t('finaleText')}</p>
+      <div class="facts">${[['⏱️', S.playT ? (h ? h + ' h ' : '') + min + ' min' : '–'], ['⚙️', S.stats.collected], ['🏗️', S.stats.built], ['🧑‍🚀', S.crew.length + '/' + CREW.length], ['📖', S.seen.length + '/' + CURIO_IDS.length], ['🐙', S.stats.bosses], ['🚑', S.rescues], ['🚀', Math.round(S.stats.dist / 1000) + ' km']].map(f => `<div><b>${f[0]}</b>${f[1]}</div>`).join('')}</div>
+      <button class="btn big green" data-act="next">${t('goEndless')}</button><p><small>${t('goEndlessSub')}</small></p>
+      <button class="btn big violet" data-act="galaxy">${t('goGalaxy')}</button><p><small>${t('goGalaxySub', { n: 25 * (S.galaxy + 1) })}</small></p>`;
   } else if (panel === 'done') {
     $('modalTitle').textContent = t('doneTitle');
-    html = `<div class="bigico">🌀🎉</div><p>${t('doneText')}</p><p><b>${t('doneBonus')}</b></p>
+    html = `<div class="bigico">🌀🎉</div>${S.sector < STAR_SECTOR ? `<div class="starmap big">${starMap()}</div>` : ''}<p>${t('doneText')}</p><p><b>${t('doneBonus')}</b></p>
       <p><b>${t('doneShards', { n: S.sector + 1 })}</b></p>
-      <div class="row"><span class="ico">🔭</span><div class="grow"><b>${t('ahead')}</b><small>${tList('aheadList')[Math.min(S.sector - 1, 3)]}</small></div></div>
+      <div class="row"><span class="ico">🔭</span><div class="grow"><b>${t('ahead')}</b><small>${tList('aheadList')[Math.min(S.sector - 1, 7)]}</small></div></div>
       <button class="btn big green" data-act="next">${t('nextSector', { n: S.sector + 1 })}</button>`;
   } else if (panel === 'storage') {
     $('modalTitle').textContent = '📦 ' + t('storage');
@@ -749,7 +788,7 @@ function renderPanel() {
         <small><span class="rar" style="background:${r.color}">${t('rar_' + r.id)}</span> ${t('curdesc_' + id)}</small></div>
         <div class="acts"><button class="btn" data-act="sell" data-id="${id}">${t('sell', { v: curioValue(id) })}</button></div></div>`;
     }
-    html += `<p class="album">${CURIO_IDS.map(id => S.seen.includes(id) ? CURIOS[id][0] : '<i>?</i>').join(' ')}</p>`;
+    html += `<p class="album">${CURIO_IDS.map(id => S.seen.includes(id) ? CURIOS[id][0] : curioFrom(id) <= depth() ? '<i>?</i>' : '<i>🔒</i>').join(' ')}</p>`;
   } else if (panel === 'upgrades') {
     $('modalTitle').textContent = '⬆️ ' + t('upgrades');
     html = `<p><b>🪙 ${S.credits}</b></p>`;
@@ -774,7 +813,7 @@ function renderPanel() {
     }
   } else if (panel === 'goals') {
     $('modalTitle').textContent = '🏆 ' + t('goals');
-    html = `<div class="row"><span class="ico">⭐</span><div class="grow"><b>${t('rank', { n: S.level, r: rankTitle() })}</b>
+    html = `<div class="starmap">${starMap()}</div><p class="center"><small>${t(S.won > S.galaxy ? 'goalDone' : 'goalStar')}</small></p><div class="row"><span class="ico">⭐</span><div class="grow"><b>${t('rank', { n: S.level, r: rankTitle() })}</b>
       <small>${S.xp} / ${xpNeed(S.level)} XP · ${t('rankBonus', { v: 2 * (S.level - 1) })}</small>${bar(S.xp, xpNeed(S.level))}</div></div>
       <h3>${t('missions')}</h3>`;
     for (const m of S.missions) {
@@ -830,7 +869,7 @@ $('modalBody').addEventListener('click', e => {
   const proceed = () => {
     if (offline) { openPanel('welcome'); return; }
     if (S.stats.collected > 0 && S.day !== today()) { openPanel('daily'); return; }
-    if (S.modules.length >= MODULES.length) { mode = 'done'; $('hud').hidden = false; openPanel('done'); return; }
+    if (S.modules.length >= MODULES.length) { mode = 'done'; $('hud').hidden = false; openPanel(donePanel()); return; }
     startPlay();
     if (!S.modules.length && !S.stats.collected) toast(t('toastStart'), 4500);
   };
@@ -872,6 +911,16 @@ $('modalBody').addEventListener('click', e => {
     banner('🌀', t('sector', { n: S.sector }), sectorName(), '#ff8ad1');
     return;
   }
+  if (act === 'galaxy') {
+    // a fresh start that keeps everything collected; upgrades and coins begin again
+    S.galaxy++; S.sector = 1; S.bossSector = 0; S.modules = []; S.pad = {};
+    S.credits = 0; S.mats = freshState().mats; S.up = freshState().up;
+    S.shieldUnlocked = S.droneUnlocked = false;
+    S.missions = []; SHOW.S = null;
+    genWorld(); ensureMissions(); save(); startPlay();
+    banner('🌌', t('galaxy', { n: S.galaxy + 1 }), t('galaxySub'), '#c98bff');
+    return;
+  }
   if (act === 'lang') { S.lang = id; applyLang(); }
   if (act === 'mute') { S.mute = id === '1'; if (!S.mute) beep(660, 0.1); }
   if (act === 'shake') { S.shake = parseFloat(id); trauma = 0.5; }
@@ -896,7 +945,7 @@ $('modalBody').addEventListener('click', e => {
       banner(d.icon, t('dec_' + id), t('decBuilt'), '#ffd84d');
       checkAch(); save();
       closePanel();
-      if (mode === 'play' && Math.hypot(player.x, player.y) < bubbleR()) buildShow = 3.4;   // go and look at it
+      if (mode === 'play' && Math.hypot(player.x, player.y) < bubbleR()) buildShow = showDur = 3.4;   // go and look at it
       return;
     }
   }
@@ -1061,13 +1110,20 @@ function buildModule(m, pos) {
   S.stats.built++;
   feedback('large', pos.x, pos.y, m.color, { flash: '255,255,255' });
   jingle([392, 523, 659, 784, 1047, 1319], 'triangle', 0.07);
-  buildShow = 3.4; buildPos = pos;                       // camera pulls back, fireworks over the station
+  const star = m.id === 'gate' && starTime();
+  buildShow = showDur = star ? 9 : 3.4; buildPos = pos;                       // camera pulls back, fireworks over the station
   missionEvent('build', 1);
   addXp(15 * S.modules.length * S.sector);
   save();
   if (m.id === 'gate') {
     mode = 'done';
-    setTimeout(() => openPanel('done'), 2600);
+    doneT = star ? 9.5 : 3.2;
+    if (star) {
+      S.won = S.galaxy + 1; S.shards += 10;
+      banners = []; $('hud').hidden = true;                // a free stage for the big moment
+      jingle([262, 330, 392, 523, 659, 784, 1047, 1319, 1568, 2093], 'triangle', 0.08);
+      save();
+    }
   } else {
     banner(m.icon, t('mod_' + m.id), t('built_' + m.id), m.color);
   }
@@ -1084,6 +1140,7 @@ function updatePad(dt) {
   let total = 0;
   for (const id in cost) total += cost[id];
   padTimer = clamp(4.5 / total, 0.018, 0.07);     // big modules pour in faster, never a long wait
+  const pour = Math.ceil(total / 150);            // late modules need thousands of parts
   let moved = false;
   const missing = [];
   for (const id in cost) {
@@ -1091,7 +1148,8 @@ function updatePad(dt) {
     if (need <= 0) continue;
     if (S.mats[id] > 0) {
       if (!moved) {
-        S.mats[id]--; S.pad[id] = (S.pad[id] || 0) + 1; moved = true;
+        const q = Math.min(pour, need, S.mats[id]);
+        S.mats[id] -= q; S.pad[id] = (S.pad[id] || 0) + q; moved = true;
         fx.push({ type: 'beam', sx: 0, sy: 0, tx: pos.x, ty: pos.y, icon: MATS[id].icon, t: 0, life: 0.22 });
         beep(400 + (S.pad[id] / cost[id]) * 500, 0.04, 'square', 0.03);
         // building: the astronaut turns to the site and hammers, sparks fly
@@ -1145,6 +1203,7 @@ function update(dt) {
   const moved = Math.hypot(player.x - px0, player.y - py0);
   player.walkT += moved * wk;
   S.stats.dist += moved;
+  S.playT += dt;
   if (Math.hypot(player.vx, player.vy) > 12) {
     const target = Math.atan2(player.vy, player.vx);
     let d = target - player.ang;
@@ -1262,7 +1321,7 @@ function update(dt) {
       const z = pick(zones);
       if (dist(z.x, z.y, player.x, player.y) > z.r + 400) spawnZoneCluster(z);
     }
-    if (curioCount < CURIO_TARGET) spawnCurio(true);
+    if (curioCount < CURIO_TARGET && time > curioAt) { curioAt = time + 18; spawnCurio(true); }
   }
 
   if (refillTimer > 0) { refillTimer -= dt; if (refillTimer <= 0) ensureMissions(); }
@@ -1279,7 +1338,18 @@ function update(dt) {
   if (saveTimer > 5) { saveTimer = 0; save(); }
 }
 
-const showK = () => (buildShow > 0 ? Math.min(1, buildShow / 0.7, (3.4 - buildShow) / 0.35) : 0);
+// the last module is up: let the party run, then open the summary
+function updateDone(dt) {
+  updateFx(dt);
+  const bs = showK();
+  player.vx = player.vy = 0; player.thrust = false; player.buildT = 0;
+  cam.x += (player.x * (1 - bs) - cam.x) * Math.min(1, dt * 8);
+  cam.y += (player.y * (1 - bs) - cam.y) * Math.min(1, dt * 8);
+  if (doneT > 0) { doneT -= dt; if (doneT <= 0) openPanel(donePanel()); }
+}
+const donePanel = () => (S.sector === STAR_SECTOR && S.won > S.galaxy ? 'finale' : 'done');
+
+const showK = () => (buildShow > 0 ? Math.min(1, buildShow / 0.7, (showDur - buildShow) / 0.35) : 0);
 
 function updateFx(dt) {
   for (let i = fx.length - 1; i >= 0; i--) {
@@ -1321,7 +1391,7 @@ function hint(key) {
 
 function crewCap() {
   const n = S.modules.length;
-  return Math.min(CREW.length, 2 * (S.sector - 1) + (n >= 5 ? 2 : n >= 2 ? 1 : 0));
+  return Math.min(CREW.length, S.sector - (n >= 2 ? 0 : 1));       // one rescue per sector, all the way to the star
 }
 
 function updateExtras(dt, inBubble, sp) {
@@ -1411,6 +1481,28 @@ function updateExtras(dt, inBubble, sp) {
     }
   }
 
+  // ---- air blossoms and star streams
+  for (const a of airs) {
+    if (a.wait > 0) { a.wait -= dt; if (a.wait <= 0) placeAir(a); continue; }
+    const d = dist(a.x, a.y, player.x, player.y);
+    if (d < 420) hint('air');
+    if (d < 58) {
+      const n = Math.round(6 + maxO2() * 0.2);
+      player.o2 = Math.min(maxO2(), player.o2 + n);
+      a.wait = 45;
+      addText(a.x, a.y - 20, '+' + n + ' s O₂', '#8df3e0', 22);
+      feedback('medium', a.x, a.y, '#8df3e0', { noStop: true, noShake: true });
+      beep(420, 0.35, 'sine', 0.07, 420);
+    }
+  }
+  for (const q of streams) {
+    const dx = player.x - q.x, dy = player.y - q.y, c = Math.cos(q.ang), n = Math.sin(q.ang);
+    if (Math.abs(dx * c + dy * n) < q.len / 2 && Math.abs(dy * c - dx * n) < q.w) {
+      hint('stream');
+      if (!inBubble) { player.x += c * 240 * dt; player.y += n * 240 * dt; }
+    }
+  }
+
   updateBoss(dt, inBubble);
 
   // ---- events: something happens every few minutes
@@ -1430,10 +1522,43 @@ function updateExtras(dt, inBubble, sp) {
         items.push(ship.n % 7 === 0 ? { kind: 'curio', ...o } : { kind: 'mat', extra: true, id: pick(['scrap', 'ore', 'ore', 'ice', 'crystal']), ...o });
       }
     }
-    if (event.t <= 0) { event = null; ship = null; eventT = rand(110, 180) * (1 - 0.12 * S.perk.event); }
+    if (event.type === 'storm' && event.tick <= 0) {       // glowing hail: a ring shows where each piece lands
+      event.tick = 0.42;
+      const a = rand(0, TAU), d = rand(0, 330), x = player.x + player.vx * 0.9 + Math.cos(a) * d, y = player.y + player.vy * 0.9 + Math.sin(a) * d;
+      if (Math.hypot(x, y) > bubbleR() + 70) storm.push({ x, y, t: 0 });
+    }
+    if (event.type === 'comet' && comet) {
+      comet.x += comet.vx * dt; comet.y += comet.vy * dt;
+      const near = dist(comet.x, comet.y, player.x, player.y) < 150;
+      comet.near = near;
+      if (near) {
+        const b = comet.prog;
+        comet.prog += dt / 3;
+        if (Math.floor(b * 8) !== Math.floor(comet.prog * 8)) beep(500 + comet.prog * 700, 0.07, 'triangle', 0.05);
+        if (comet.prog >= 1) {
+          const coins = round5(40 * recycleMult());
+          S.shards++; addCoins(coins);
+          banner('💫', t('cometDone'), '+1 💠  +' + coins + ' 🪙', '#8df3ff');
+          feedback('large', comet.x, comet.y, '#8df3ff', { noStop: true });
+          jingle([659, 880, 1175, 1568]);
+          comet = null; event.t = 0;
+        }
+      }
+    }
+    if (event.t <= 0) { event = null; ship = null; comet = null; eventT = rand(110, 180) * (1 - 0.12 * S.perk.event); }
   } else if (S.modules.length >= 1 && !buildShow) {
     eventT -= dt;
-    if (eventT <= 0) startEvent(pick(Object.keys(EVENTS)));
+    if (eventT <= 0) startEvent(pick(Object.keys(EVENTS).filter(k => EVENTS[k].from <= depth())));
+  }
+  for (let i = storm.length - 1; i >= 0; i--) {
+    const q = storm[i];
+    q.t += dt;
+    if (q.t < 1.4) continue;
+    storm.splice(i, 1);
+    burst(q.x, q.y, '#ff7a3c', 12, 240);
+    fx.push({ type: 'ring', x: q.x, y: q.y, t: 0, life: 0.5, color: '#ff7a3c' });
+    if (dist(q.x, q.y, player.x, player.y) < 62) hit(5, q.x, q.y);
+    if (Math.random() < 0.6) items.push({ kind: 'mat', extra: true, id: Math.random() < 0.6 ? 'ore' : 'crystal', x: q.x, y: q.y, bob: rand(0, TAU) });
   }
   for (let i = falling.length - 1; i >= 0; i--) {
     const f = falling[i];
@@ -1457,6 +1582,11 @@ function startEvent(type) {
     // crosses the sector and always comes past the station
     const a = rand(0, TAU), off = rand(420, 620), v = 78;
     ship = { x: -Math.sin(a) * off - Math.cos(a) * 900, y: Math.cos(a) * off - Math.sin(a) * 900, vx: Math.cos(a) * v, vy: Math.sin(a) * v, n: 0 };
+  }
+  if (type === 'comet') {                                 // flies past the astronaut, a little slower than they are
+    const a = rand(0, TAU), r = Math.max(1, Math.hypot(player.x, player.y)), o = Math.max(0, bubbleR() + 420 - r);
+    const cx = player.x + player.x / r * o, cy = player.y + player.y / r * o;
+    comet = { x: cx - Math.cos(a) * 900, y: cy - Math.sin(a) * 900, vx: Math.cos(a) * 135, vy: Math.sin(a) * 135, prog: 0 };
   }
   banner(EVENTS[type].icon, t('ev_' + type), t('evdesc_' + type), '#ffd84d');
   jingle([784, 988, 1175, 1568], 'triangle', 0.05);
@@ -1918,7 +2048,7 @@ function drawStation(br) {
     const rows = Object.keys(cost).filter(id => (S.pad[id] || 0) < cost[id]);
     let ly = p.y + dirY * 52;
     if (dirY < 0) ly -= (rows.length - 1) * 19 + 19;
-    label(ready ? '🏗️ ' + t('buildReady') : t('mod_' + m.id), p.x, ly + (ready ? Math.sin(time * 8) * 2 : 0), 14, ready ? '#9cf5a6' : '#ffe27a');
+    label(ready ? '🏗️ ' + t('buildReady') : t('mod_' + (m.key || m.id)), p.x, ly + (ready ? Math.sin(time * 8) * 2 : 0), 14, ready ? '#9cf5a6' : '#ffe27a');
     rows.forEach((id, i) => {
       const left = cost[id] - (S.pad[id] || 0);
       label(MATS[id].icon + ' ' + left, p.x, ly + 19 * (i + 1), 15, S.mats[id] >= left ? '#9cf5a6' : S.mats[id] > 0 ? '#fff' : '#ffb3b3');
@@ -2188,8 +2318,8 @@ function render3D() {
   V.render({
     W, H, zoom, time, mode, S: title ? showcase() : S, CREW, CURIOS, RARITY, MODULES, padPos, nextModule, modCost, canAffordNext,
     worldId, worldR: worldR(), bubbleR: title ? 308 : bubbleR(), cam, player, items, rocks, foes, zones, bullets, parts, drone,
-    hasDrone: title || has('drone'), wrecks, worms, holes, falling, boss, sos, ship, event,
-    show: showK(), buildShow, buildPos, reduceFlash: S.reduceFlash,
+    hasDrone: title || has('drone'), wrecks, worms, holes, falling, boss, sos, ship, event, airs, streams, storm, comet,
+    show: showK(), buildShow, showT: showDur - buildShow, star: S.won > S.galaxy && S.sector === STAR_SECTOR, won: S.won, buildPos, reduceFlash: S.reduceFlash,
     cut: mode === 'cut' ? { t: cutT, F: CUT_F, A: CUT_A, B: CUT_B, END: CUT_END } : null,
     shake: { x: 14 * s * Math.sin(shakeT * 1.7) / zoom, y: 10 * s * Math.sin(shakeT * 2.3) / zoom, roll: 0.03 * s * Math.sin(shakeT * 1.1) }
   });
@@ -2221,7 +2351,7 @@ function drawWorld3D() {
     const fs = clamp(15 * k, 12, 18);
     const up = q[1] < H / 2 - 20;
     let ly = up ? q[1] - 46 * k - (rows.length + 0.4) * fs * 1.3 : q[1] + 50 * k;
-    label(ready ? '🏗️ ' + t('buildReady') : t('mod_' + m.id), q[0], ly + (ready ? Math.sin(time * 8) * 2 : 0), fs, ready ? '#9cf5a6' : '#ffe27a');
+    label(ready ? '🏗️ ' + t('buildReady') : t('mod_' + (m.key || m.id)), q[0], ly + (ready ? Math.sin(time * 8) * 2 : 0), fs, ready ? '#9cf5a6' : '#ffe27a');
     rows.forEach((id, i) => {
       const left = cost[id] - (S.pad[id] || 0);
       label(MATS[id].icon + ' ' + left, q[0], ly + fs * 1.3 * (i + 1), fs, S.mats[id] >= left ? '#9cf5a6' : S.mats[id] > 0 ? '#fff' : '#ffb3b3');
@@ -2304,6 +2434,33 @@ function drawWorld3D() {
 
 // labels for wrecks, wormholes, lost astronauts and the guardian, shared by both views
 function drawExtras(P, on, k) {
+  if (!use3D()) {
+    for (const s of streams) {
+      ctx.strokeStyle = 'rgba(120,220,255,0.6)'; ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
+      const c = Math.cos(s.ang), n = Math.sin(s.ang);
+      for (let i = 0; i < 9; i++) {
+        const u = ((i / 9 + time * 0.25) % 1 - 0.5) * s.len, a = P(s.x + c * u - n * 45 - c * 35, s.y + n * u + c * 45 - n * 35), b = P(s.x + c * u, s.y + n * u), d = P(s.x + c * u + n * 45 - c * 35, s.y + n * u - c * 45 - n * 35);
+        if (on(b)) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); }
+      }
+    }
+    for (const a of airs) { const q = P(a.x, a.y); if (!(a.wait > 0) && on(q)) emoji('🫧', q[0], q[1], 56 * k); }
+    for (const s of storm) {
+      const q = P(s.x, s.y);
+      ctx.strokeStyle = '#ff5a3c'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 62 * k, 0, TAU); ctx.stroke();
+      emoji('☄️', q[0], q[1] - (1.4 - s.t) * 300 * k, 34 * k);
+    }
+    if (comet) { const q = P(comet.x, comet.y); emoji('💫', q[0], q[1], 60 * k); }
+  }
+  if (comet) {
+    const q = P(comet.x, comet.y, 10);
+    if (comet.prog > 0) { ctx.strokeStyle = '#8df3ff'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(q[0], q[1], 62 * k, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, comet.prog)); ctx.stroke(); }
+    if (!on(q) && mode === 'play') {
+      const a = Math.atan2(comet.y - player.y, comet.x - player.x);
+      const r = Math.min((W / 2 - 44) / Math.max(0.01, Math.abs(Math.cos(a))), (H / 2 - 130) / Math.max(0.01, Math.abs(Math.sin(a))));
+      label('💫 ' + Math.round(dist(comet.x, comet.y, player.x, player.y) / 10) * 10 + ' m', W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, 16, '#8df3ff');
+    }
+  }
   for (const w of wrecks) {
     if (w.wait > 0) continue;
     const q = P(w.x, w.y, 20);
@@ -2374,7 +2531,7 @@ function drawBanner() {
   ctx.save();
   ctx.globalAlpha = clamp(alpha, 0, 1);
   const side = W < 600 && mode === 'play' ? 62 : 0;        // keep clear of the buttons on phones
-  ctx.translate((W - side) / 2, Math.max(W < 600 ? 190 : 150, H * 0.24));
+  ctx.translate((W - side) / 2, Math.max(W < 600 ? 262 : 150, H * 0.24));
   ctx.scale(sc, sc);
   ctx.font = '800 ' + size + 'px ' + FONT;
   const tw = Math.max(ctx.measureText(b.title).width, b.sub ? ctx.measureText(b.sub).width * 0.8 : 0);
@@ -2398,6 +2555,14 @@ function drawBanner() {
 }
 
 function drawOverlay() {
+  if (mode === 'done' && buildShow > 0 && donePanel() === 'finale') {
+    const k = clamp((showDur - buildShow - 2.2) / 0.8, 0, 1), fs = clamp(W / 15, 24, 54);
+    ctx.globalAlpha = k;
+    label(t('starLit'), W / 2, H * 0.86, fs, '#ffd84d');
+    label(t('starLitSub'), W / 2, H * 0.86 + fs * 1.05, fs * 0.5, '#fff');
+    ctx.globalAlpha = 1;
+    return;
+  }
   // soft vignette keeps the eye in the middle
   const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
   vg.addColorStop(0, 'rgba(4,6,24,0)');
@@ -2682,6 +2847,7 @@ function frame(now) {
   const frozen = now < freezeUntil;
   if (mode === 'play' && !paused && !frozen) update(real);
   else if (mode === 'cut') updateCut(real);
+  else if (mode === 'done' && !paused) updateDone(real);
   if (mode !== 'title') updateHud();
   render();
   requestAnimationFrame(frame);
@@ -2709,9 +2875,9 @@ window.__game = {
   get items() { return items; },
   get counts() { return { items: items.length, rocks: rocks.length, foes: foes.length, zones: zones.length, parts: parts.length }; },
   xpNeed, upCost, achReward, newMission, startEvent, startCutscene, modCost,
-  get extras() { return { wrecks, worms, holes, falling, boss, sos, ship, event, rocks, zones, foes }; },
+  get extras() { return { wrecks, worms, holes, falling, boss, sos, ship, event, airs, streams, storm, comet, rocks, zones, foes }; },
   setCut(v) { cutT = v; }, buildModule(i) { buildModule(MODULES[i], padPos(i)); }, eventNow() { eventT = 0; },
   wipe() { noSave = true; localStorage.removeItem(SAVE_KEY); location.reload(); },
-  step(dt, n = 1) { for (let i = 0; i < n; i++) { time += dt; if (mode === 'play' && !paused) update(dt); else if (mode === 'cut') updateCut(dt); } }
+  step(dt, n = 1) { for (let i = 0; i < n; i++) { time += dt; if (mode === 'play' && !paused) update(dt); else if (mode === 'cut') updateCut(dt); else if (mode === 'done' && !paused) updateDone(dt); } }
 };
 })();

@@ -89,6 +89,7 @@ let farSky = [], dust, dustPos, comets = [], whale, halos, rockRings;
 let wreckObjs = [], wormObjs = [], holeObjs = [], fallPool = [], bossG = null, shipG = null, sosG = null, sosBeam, rocket, tractor;
 let crewObjs = [], decorTicks = [], stageAnim = [], newModule = null, builtAt = -9, lastN = -1, lastSector = -1, orbs = null, holo = null, blinkers = [];
 let hospital = null, tidy = false;
+let airObjs = [], streamObjs = [], embers = [], cometG, sauer;
 let quality = 1, slowSum = 0, slowN = 0, lastFrame = 0;
 
 // Slow device: draw the 3D picture with fewer pixels instead of stuttering.
@@ -214,6 +215,9 @@ function buildStatic() {
   shipG = K.bake(K.makeFreighter()); shipG.visible = false; scene.add(shipG);
   sosBeam = mesh(new THREE.CylinderGeometry(9, 26, 900, 16, 1, true), basic('#ff6b6b', { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   sosBeam.visible = false; scene.add(sosBeam);
+  for (let i = 0; i < 6; i++) { const o = K.makeEmber(); o.visible = false; embers.push(o); scene.add(o); }
+  cometG = K.makeComet(); cometG.visible = false; scene.add(cometG);
+  sauer = K.makeSauerstern(); sauer.visible = false; scene.add(sauer);
   rocket = K.makeRescueRocket(); rocket.visible = false; scene.add(rocket);
   tractor = mesh(new THREE.ConeGeometry(34, 90, 24, 1, true), basic('#9be8ff', { transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   tractor.visible = false; scene.add(tractor);
@@ -484,7 +488,9 @@ function rebuildWorld(D) {
   planet.userData.atmo.material.color.setHSL(((hue + 165) % 360) / 360, 0.8, 0.7);
   for (const f of farSky) if (f.o.userData.cloud !== undefined) { if (f.o.material.map) f.o.material.map.dispose(); f.o.material.map = K.cloudTexture(hue + f.o.userData.cloud, 60); f.o.material.needsUpdate = true; }
 
-  for (const o of [...rockMeshes, ...zoneObjs, ...foeObjs.map(f => f.g), ...wreckObjs, ...wormObjs, ...holeObjs]) scene.remove(o);
+  for (const o of [...rockMeshes, ...zoneObjs, ...foeObjs.map(f => f.g), ...wreckObjs, ...wormObjs, ...holeObjs, ...airObjs, ...streamObjs]) scene.remove(o);
+  airObjs = D.airs.map(() => { const o = K.bake(K.makeAirBlossom()); scene.add(o); return o; });
+  streamObjs = D.streams.map(q => { const o = K.makeStream(q); scene.add(o); return o; });
   wreckObjs = []; wormObjs = []; holeObjs = [];
   if (bossG) { scene.remove(bossG); bossG = null; }
   if (sosG) { scene.remove(sosG); sosG = null; }
@@ -614,7 +620,8 @@ function render(D) {
   const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   if (D.show > 0) {                                        // pull back until the whole station fits
     const need = 2.75 * D.bubbleR / Math.min(D.W / D.zoom, D.H / D.zoom);
-    dist *= 1 + (Math.max(1.05, need) - 1) * smooth(D.show); az = Math.sin((3.4 - D.buildShow) * 0.9) * 0.16 * smooth(D.show);
+    dist *= 1 + (Math.max(1.05, need) - 1) * smooth(D.show); az = Math.sin(D.showT * 0.9) * 0.16 * smooth(D.show);
+    if (D.star && D.mode === 'done') { cy = 95 * smooth(D.show); dist *= 1 + 0.45 * smooth(D.show); tilt += 0.2 * smooth(D.show); }     // room for the rising star
   }
   if (c) {
     if (c.t < c.A) { const k = smooth(c.t / 0.5); cx += (D.player.x - cx) * k; cz += (D.player.y - cz) * k; }
@@ -733,6 +740,27 @@ function render(D) {
   for (let i = 0; i < fallPool.length; i++) {
     const f = D.falling[i], o = fallPool[i]; o.visible = !!f;
     if (f) { const k = Math.min(1, f.t / 0.5), out = Math.min(1, (f.life - f.t) / 0.5); o.position.set(f.x - f.vx * (1 - k), 18 + 260 * (1 - k), f.y - f.vy * (1 - k)); o.rotation.y = -Math.atan2(f.vy, f.vx); o.scale.setScalar(out); o.userData.c.rotation.x = t * 5; }
+  }
+  airObjs.forEach((o, i) => {
+    const a = D.airs[i]; o.visible = !(a.wait > 0) && !title;
+    o.position.set(a.x, 10 + Math.sin(t * 1.6 + a.bob) * 6, a.y); o.userData.petals.rotation.y = t * 0.6; o.scale.setScalar(1 + Math.sin(t * 2.2 + a.bob) * 0.06);
+  });
+  for (const o of streamObjs) { o.visible = !title; o.userData.map.offset.x = -(t * 0.9) % 1; }
+  embers.forEach((o, i) => {
+    const q = D.storm[i]; o.visible = !!q; if (!q) return;
+    const k = Math.min(1, q.t / 1.4);
+    o.position.set(q.x, 0, q.y); o.userData.rock.position.y = 10 + 620 * (1 - k); o.userData.rock.rotation.y = t * 5;
+    o.userData.ring.scale.setScalar(62); o.userData.disc.scale.setScalar(Math.max(0.01, 62 * k));
+  });
+  cometG.visible = !!D.comet;
+  if (D.comet) { cometG.position.set(D.comet.x, 16, D.comet.y); cometG.rotation.y = -Math.atan2(D.comet.vy, D.comet.vx); cometG.userData.core.rotation.x = t * 3; cometG.userData.ring.material.opacity = D.comet.near ? 0.95 : 0.35 + 0.2 * Math.sin(t * 6); }
+  // the Sauerstern: rises over the station when it is lit and stays there for good
+  sauer.visible = (D.star || D.won > 0) && !title && !c;
+  if (sauer.visible) {
+    const rise = D.star && D.mode === 'done' && D.show > 0 ? smooth((D.showT - 0.9) / 2.6) : 1, u = sauer.userData, big = D.star && D.show > 0 ? 1 + 0.9 * smooth(D.show) * rise : 1;
+    sauer.position.set(0, 20 + 235 * rise, -60); sauer.scale.setScalar(Math.max(0.01, 0.62 * big * rise)); sauer.quaternion.copy(camera.quaternion);
+    u.star.rotation.y = Math.sin(t * 0.9) * 0.7 + (1 - rise) * 12; u.rays.rotation.z = t * 0.12;
+    u.a.material.opacity = 0.6 + 0.2 * Math.sin(t * 2.2);
   }
   shipG.visible = !!D.ship;
   if (D.ship) { shipG.position.set(D.ship.x, 34 + Math.sin(t) * 4, D.ship.y); shipG.rotation.y = -Math.atan2(D.ship.vy, D.ship.vx); }

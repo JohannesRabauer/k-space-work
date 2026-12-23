@@ -10,14 +10,14 @@
 - Im Lager kannst du Funde anschauen und aussortieren. Aussortiertes wird zu Münzen für Verbesserungen.
 - Auf der markierten Baustelle baust du mit Material das nächste Modul.
 - Ist der Sauerstoff leer, bringt dich die Rettungsrakete ins Weltraum-Krankenhaus und danach zurück zur Station.
-- Ist das Sprungtor gebaut, geht es in den nächsten Sektor.
+- Ist das Sprungtor gebaut, geht es in den nächsten Sektor. In Sektor 8 entzündest du den Sauerstern. Danach geht es endlos weiter oder in einer neuen Galaxie von vorn, mit Bonus und allem Gesammelten.
 - Ränge, Missionen und Erfolge belohnen am Anfang oft und später seltener, dafür größer.
 - Kombos beim schnellen Sammeln, seltene Fundstücke in Geschenken und ein Sammelalbum.
 - Jeder neue Sektor kostet mehr, bringt neue Gegner und einen Münzbonus.
 - Mit jedem Modul wird die Station prächtiger: Lampen, Antennen, goldene Bögen, Hologramm, schwebende Lichter, Leuchtfeuer. Jeder Sektor hat eigene Farben.
 - Schmuckstücke für Münzen und eine Crew aus acht verirrten Astronauten bleiben für immer auf der Station.
 - Was leuchtet, kann man sammeln. Dunkle, glühende Brocken mit rotem Ring tun weh.
-- Neues mit der Zeit: Wracks, Sternschnuppen, Frachter, ab Sektor 2 Wurmlöcher und ein Wächter, ab Sektor 3 Schwarze Löcher.
+- Neues mit der Zeit: Wracks, Sternschnuppen, Frachter, ab Sektor 2 Wurmlöcher und ein Wächter, in Sektor 3 Schwarze Löcher, in 4 Luftblumen, in 5 Sternenströme, in 6 Glutregen, in 7 Kometen.
 - Sternsplitter für dauerhafte Verbesserungen und ein Tagesgeschenk, bei dem verpasste Tage nichts kosten.
 - 3D-Ansicht mit schräger Kamera (in den Einstellungen abschaltbar). Die ganze Fläche unter der Luftblase ist die Station: Durch acht Eingänge geht es zu Fuß hinein und wieder hinaus.
 
