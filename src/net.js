@@ -27,7 +27,7 @@ const cleanCode = s => [...String(s).toUpperCase()].filter(c => ABC.includes(c))
 const tidy = (k, v) => typeof v === 'string' ? v.replace(/[<>&"`]/g, '').replace(/'/g, '’').slice(0, 300) : v;
 const short = (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
 
-function adopt(c) {
+function adopt(c, role) {
   conn = c; buf = '';
   c.on('data', s => {
     if (c !== conn || typeof s !== 'string') return;
@@ -38,7 +38,7 @@ function adopt(c) {
     const whole = buf; buf = '';
     try { cb.data(JSON.parse(whole, tidy)); } catch (e) { console.warn('co-op message ignored', e); }
   });
-  const open = () => { if (c === conn) { clearTimeout(wait); lastIn = Date.now(); cb.state('open'); } };
+  const open = () => { if (c === conn) { clearTimeout(wait); lastIn = Date.now(); cb.state('open', role); } };
   if (c.open) open(); else c.on('open', open);
   c.on('close', () => lost(c));
   c.on('error', () => lost(c));
@@ -52,6 +52,15 @@ function lost(c) {
 }
 setInterval(() => { if (conn && lastIn && Date.now() - lastIn > SILENT) lost(conn); }, 1000);
 
+// somebody knocks: the room has one free place. A partner who comes back before the old line is noticed as dead takes it over.
+function door(p) {
+  p.on('connection', c => {
+    if (p !== peer) return;
+    if (conn && lastIn && Date.now() - lastIn > 4000) lost(conn);
+    if (conn) { c.on('open', () => { c.send('1["full"]'); setTimeout(() => c.close(), 500); }); return; }
+    adopt(c, 'host');
+  });
+}
 function start(id, onOpen, onError) {
   const opt = { debug: 0, config: { iceServers: ICE } };
   const p = peer = id ? new window.Peer(id, opt) : new window.Peer(opt);
@@ -80,10 +89,7 @@ const Net = window.Net = {
         if (type === 'unavailable-id' && tries++ < 5) { Net.host(); return; }
         if (!ready) { Net.close(); cb.state('error', 'server'); }
       });
-      p.on('connection', c => {
-        if (conn) { c.on('open', () => { c.send('1["full"]'); setTimeout(() => c.close(), 500); }); return; }
-        adopt(c);
-      });
+      door(p);
     }).catch(() => cb.state('error', 'server'));
   },
 
@@ -93,11 +99,39 @@ const Net = window.Net = {
     load().then(() => {
       if (me !== run) return;
       const fail = why => { if (me === run && !lastIn) { Net.close(); cb.state('error', why); } };
-      start(null, p => { if (!conn) adopt(p.connect(PREFIX + code, { reliable: true, serialization: 'raw' })); },
+      start(null, p => { if (!conn) adopt(p.connect(PREFIX + code, { reliable: true, serialization: 'raw' }), 'guest'); },
         type => fail(type === 'peer-unavailable' ? 'nocode' : type === 'webrtc' || type === 'browser-incompatible' ? 'direct' : 'server'));
       wait = setTimeout(() => fail(conn ? 'direct' : 'server'), 20000);
     }).catch(() => cb.state('error', 'server'));
   },
+
+  // Two devices that share a station find each other without a code: whoever comes first waits, the other one knocks.
+  meet(id, fails = 0) {
+    Net.close();
+    const me = run, room = PREFIX + 'duo-' + id;
+    const again = (n, ms) => { if (me === run) setTimeout(() => { if (me === run) Net.meet(id, n); }, ms); };
+    load().then(() => {
+      if (me !== run) return;
+      let ready = false;
+      door(start(room, () => { if (!ready) { ready = true; cb.state('waiting', ''); } }, type => {
+        if (ready) return;
+        if (type !== 'unavailable-id') { Net.close(); cb.state('error', 'server'); return; }
+        const old = peer;
+        peer = null;
+        try { old.destroy(); } catch (e) { /* gone */ }
+        // taken: by the partner, or by a line of my own that has not run out yet
+        const fail = tired => {
+          if (me !== run || lastIn) return;
+          clearTimeout(wait);
+          if (tired && fails >= 2) { Net.close(); cb.state('error', 'direct'); } else again(fails + (tired ? 1 : 0), 1500);
+        };
+        start(null, p => { if (!conn) adopt(p.connect(room, { reliable: true, serialization: 'raw' }), 'guest'); }, () => fail(false));
+        wait = setTimeout(() => fail(true), 12000);
+      }));
+    }).catch(() => cb.state('error', 'server'));
+  },
+  /** Sends the guest away, the room stays open. */
+  kick() { const c = conn; conn = null; lastIn = 0; if (c) setTimeout(() => { try { c.close(); } catch (e) { /* gone */ } }, 400); },
 
   send(msg) {
     if (!conn || !conn.open) return;

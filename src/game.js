@@ -142,7 +142,7 @@ const RANK_AT = [1, 3, 5, 8, 12, 16, 20, 30];
 const SECTOR_HUES = [228, 268, 195, 330, 160, 20, 290, 210];
 
 // ---------------------------------------------------------------- state
-const SAVE_KEY = 'kspace-save-v1';
+const Saves = window.Saves, Cloud = window.Cloud;
 
 function freshState() {
   return {
@@ -188,38 +188,71 @@ function freshState() {
   };
 }
 
-function loadState() {
+// takes over what makes sense and nothing else: a state may come from Google Drive or from the partner's device
+function cleanState(raw) {
   const base = freshState();
-  try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (raw && raw.v === 1) {
-      Object.assign(base, raw);
-      base.mats = Object.assign(freshState().mats, raw.mats);
-      base.up = Object.assign(freshState().up, raw.up);
-      base.stats = Object.assign(freshState().stats, raw.stats);
-      base.perk = Object.assign(freshState().perk, raw.perk);
-      base.ach = raw.ach || {};
-      if (!['2d', '3d', 'ego'].includes(raw.view)) base.view = raw.view3d === false ? '2d' : '3d';
-      delete base.view3d;
-      base.missions = Array.isArray(raw.missions) ? raw.missions : [];
-      if (raw.modules && raw.modules.includes('drone')) base.droneUnlocked = true;
-    }
-  } catch (e) { /* no save yet */ }
+  if (!raw || typeof raw !== 'object') return base;
+  const n = (v, d, max = 1e15) => (Number.isFinite(v) ? clamp(v, 0, max) : d);
+  const has = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k);
+  const map = (ids, from, max) => { const o = {}; for (const id of ids) if (has(from, id)) o[id] = n(from[id], 0, max ? max(id) : undefined); return o; };
+  const ids = (list, all) => [...new Set(Array.isArray(list) ? list : [])].filter(id => all.includes(id));
+  for (const k in base) {
+    if (typeof base[k] === 'number' && has(raw, k)) base[k] = n(raw[k], base[k]);
+    if (typeof base[k] === 'boolean' && has(raw, k)) base[k] = raw[k] === true;
+  }
+  base.v = 1;
+  base.sector = clamp(Math.floor(base.sector), 1, 999); base.level = clamp(Math.floor(base.level), 1, 9999); base.galaxy = Math.min(base.galaxy, 999);
+  if (raw.lang === 'de' || raw.lang === 'en') base.lang = raw.lang;
+  base.view = VIEWS.includes(raw.view) ? raw.view : raw.view3d === false ? '2d' : '3d';
+  if (/^[\d-]{0,12}$/.test(raw.day || '')) base.day = raw.day || '';
+  Object.assign(base.mats, map(MAT_IDS, raw.mats));
+  Object.assign(base.up, map(UP_IDS, raw.up, id => UPGRADES[id].max));
+  Object.assign(base.perk, map(PERK_IDS, raw.perk, id => PERKS[id].max));
+  Object.assign(base.stats, map(Object.keys(base.stats), raw.stats));
+  base.curios = map(CURIO_IDS, raw.curios); base.pad = map(MAT_IDS, raw.pad); base.ach = map(ACH_IDS, raw.ach, id => ACH[id].tiers.length);
+  base.seen = ids(raw.seen, CURIO_IDS); base.fresh = ids(raw.fresh, CURIO_IDS);
+  base.crew = ids(raw.crew, CREW.map(c => c.id)); base.decor = ids(raw.decor, DECOR.map(d => d.id));
+  base.modules = ids(raw.modules, MODULES.map(m => m.id));
+  for (const k in raw.hints || {}) if (/^\w{1,30}$/.test(k)) base.hints[k] = 1;
+  for (const m of Array.isArray(raw.missions) ? raw.missions.slice(0, 6) : []) {
+    if (!m || !has(MISSION_ICON, m.type) || (m.type === 'collect' && !MAT_IDS.includes(m.mat))) continue;
+    const o = { type: m.type, n: n(m.n, 1), coins: n(m.coins, 0), p: n(m.p, 0), xp: n(m.xp, 0) };
+    if (m.type === 'collect') o.mat = m.mat;
+    if (m.tut) o.tut = true;
+    base.missions.push(o);
+  }
+  if (base.modules.includes('drone')) base.droneUnlocked = true;
   return base;
 }
+// a saved game with the settings of this device
+const stateOf = rec => Object.assign(cleanState(rec && rec.data), cleanSettings());
+function cleanSettings() {
+  const o = {}, set = cleanState(Saves.set);
+  for (const k of Saves.SETTINGS) if (k in Saves.set) o[k] = set[k];
+  if ('shake' in o) o.shake = Math.min(1, o.shake);
+  return o;
+}
+const loadState = () => stateOf(Saves.cur);
+Saves.cleanData = cleanState;
+Saves.init();
 
 let S = loadState();
 // co-op: who is there (see the co-op section further down)
-const net = { on: false, role: null, state: 'idle', err: '', code: '', lang: 'de', seen: false, home: false, t: 0, slow: 0, rockT: 0, statsAt: 0, uid: 0, sent: {}, lists: {}, loot: { n: 0, cur: [] }, padSum: -1 };
+const net = { on: false, role: null, state: 'idle', err: '', code: '', lang: 'de', seen: false, home: false, t: 0, slow: 0, rockT: 0, statsAt: 0, uid: 0, sent: {}, lists: {}, loot: { n: 0, cur: [] }, paid: { n: 0, coins: 0, cur: 0 }, padSum: -1, who: '', duoId: null, rev: 0, room: '' };
 const mate = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, ang: 0, tang: 0, walkK: 1, walkT: 0, inv: 0, shield: 0, buildT: 0, pop: 0, o2: 1, combo: 0, comboT: 0, away: true, cut: false, thrust: false };
 const isGuest = () => net.home;
 const isHost = () => net.on && net.role === 'host';
 let noSave = false;
 function save() {
-  if (noSave || isGuest()) return;                       // a guest plays on the host's save
+  if (noSave) return;
+  Saves.settings(S);
+  if (isGuest()) { keepGuest(); return; }                // the station is the host's, what I earned is mine
+  if (!S.started && !Saves.cur) return;                  // nothing to keep yet
   S.lastSeen = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage blocked */ }
+  if (Saves.active) Saves.write(Saves.active, S); else Saves.select(Saves.add(S).id);
+  Cloud.touch();
 }
+const duo = () => { const r = !isGuest() && Saves.cur; return r ? r.duo : 0; };       // is the open game a shared station?
 
 function tr(lang, key, vars) {
   let s = (window.I18N[lang] && window.I18N[lang][key]) ?? window.I18N.en[key] ?? key;
@@ -572,7 +605,7 @@ function updateHud() {
   }
   const ev = event && mode === 'play' ? EVENTS[event.type].icon + ' ' + t('ev_' + event.type) + ' ' + Math.ceil(event.t) + ' s' : '';
   if (hudCache.event !== ev) { hudCache.event = ev; $('event').textContent = ev; $('event').hidden = !ev; }
-  const cp = net.on ? '👥 ' + t(net.seen && mate.cut ? 'coopHosp' : 'coopChip') : net.state === 'waiting' ? '👥 ' + net.code + ' …' : '';
+  const cp = net.on ? '👥 ' + t(net.seen && mate.cut ? 'coopHosp' : 'coopChip') : net.state === 'waiting' ? '👥 ' + (net.room === 'meet' ? duoWho() : net.code) + ' …' : '';
   if (hudCache.coop !== cp) { hudCache.coop = cp; $('coop').textContent = cp; $('coop').hidden = !cp; }
   const mk = S.lang + '|' + S.missions.map(m => m.type + (m.mat || '') + m.n + ':' + Math.floor(m.p)).join('|');
   if (hudCache.missions !== mk) {
@@ -742,7 +775,8 @@ function openPanel(name) {
 
 function closePanel() {
   if (['title', 'done', 'finale', 'welcome', 'daily'].includes(panel)) return;
-  if (panel === 'coop' && mode === 'title') { openPanel('title'); return; }
+  if (panel === 'cloud') { openPanel('saves'); return; }
+  if (mode === 'title') { syncWait = false; openPanel('title'); return; }
   if (panel === 'storage' && S.fresh.length) { S.fresh = []; if (isGuest()) send('fresh'); save(); }
   panel = null;
   paused = false;
@@ -765,8 +799,10 @@ function renderPanel() {
       <div class="titlebox">
       ${S.started ? `<div class="starmap">${starMap()}</div><p class="saveline">${S.galaxy ? '🌌 ' + (S.galaxy + 1) + ' · ' : ''}🌀 ${t('sector', { n: S.sector })} · ⭐ ${S.level} ${rankTitle()} · 🧑‍🚀 ${S.crew.length}/${CREW.length} · 📖 ${S.seen.length}/${CURIO_IDS.length}</p>` : `<div class="how">
         <div><b>⚙️</b>${t('how1')}</div><div><b>💨</b>${t('how2')}</div><div><b>🏗️</b>${t('how3')}</div></div><p class="saveline goal">🌟 ${t('goalStar')}</p>`}
-      <button class="btn big play" data-act="start">▶ ${S.started ? t('resume') : t('start')}</button>
-      <button class="btn violet" data-act="coop">👥 ${t('coopTitle')}${net.on ? ' · ✔️' : net.state === 'waiting' ? ' · ' + net.code : ''}</button>
+      ${syncWait ? `<p class="saveline">☁️ ${t('cloudBusy')}</p>` : ''}
+      <button class="btn big play" data-act="start">${syncWait ? t('cloudSkip') : duo() && !net.on ? '🤝 ' + t('duoGo', { w: duoWho() }) : '▶ ' + (S.started ? t('resume') : t('start'))}</button>
+      <div class="titlerow"><button class="btn violet" data-act="saves">💾 ${Saves.cur ? esc(saveName(Saves.cur)) : t('saves')}</button>
+      <button class="btn violet" data-act="coop">👥 ${t('coopTitle')}${net.on ? ' · ✔️' : net.state === 'waiting' ? ' · ' + net.code : ''}</button></div>
       <p class="ctl">${t('controls')}</p>
       <div class="titlerow">
         <button class="btn small ${S.lang === 'de' ? 'on' : ''}" data-act="lang" data-id="de">Deutsch</button>
@@ -776,6 +812,12 @@ function renderPanel() {
   } else if (panel === 'coop') {
     $('modalTitle').textContent = '👥 ' + t('coopTitle');
     html = coopPanel();
+  } else if (panel === 'saves') {
+    $('modalTitle').textContent = '💾 ' + t('saves');
+    html = savesPanel();
+  } else if (panel === 'cloud') {
+    $('modalTitle').textContent = '☁️ ' + t('cloudTitle');
+    html = cloudPanel();
   } else if (panel === 'welcome') {
     $('modalTitle').textContent = t('welcomeTitle');
     html = `<div class="bigico">🛸</div><p class="center">${t('welcomeText')}</p>
@@ -896,7 +938,8 @@ ${isGuest() ? `<p class="center"><b>⏳ ${t('coopHostGoes')}</b></p>` : `<button
       <div class="setrow"><span>${t('view')}</span><span class="grp">${VIEWS.map(v =>
         `<button class="btn ${S.view === v ? 'on' : ''}" data-act="view" data-id="${v}">${t('view_' + v)}</button>`).join('')}</span></div>
       <div class="setrow"><span>${t('coopTitle')}</span><button class="btn violet" data-act="coop">👥 ${t(net.on ? 'on' : 'coopOpen')}</button></div>
-      ${isGuest() ? '' : `<div class="setrow"><span></span><button class="btn red" data-act="reset">${t('reset')}</button></div>`}`;
+      <div class="setrow"><span>${isGuest() ? t('coopOnGuest') : '💾 ' + (Saves.cur ? esc(saveName(Saves.cur)) : t('saves'))}</span><button class="btn" data-act="home">${t('toTitle')}</button></div>
+      ${Cloud.on ? `<div class="setrow"><span>☁️ ${cloudLine()}</span>${Cloud.live ? '' : `<button class="btn green" data-act="sync">${t('cloudAgain')}</button>`}</div>` : ''}`;
   }
   body.innerHTML = html;
 }
@@ -947,6 +990,7 @@ function shareRoom(btn) {
   else if (navigator.clipboard) navigator.clipboard.writeText(url).then(copied, () => window.prompt(t('coopShare'), url));
   else window.prompt(t('coopShare'), url);
 }
+$('modalBody').addEventListener('change', e => { if (e.target.id === 'myName') { Saves.me = e.target.value; e.target.value = Saves.me; } });
 $('modalBody').addEventListener('submit', e => { e.preventDefault(); const f = $('joinCode'); if (f) { net.invite = ''; joinRoom(f.value); } });
 $('coop').addEventListener('click', () => openPanel('coop'));
 
@@ -968,10 +1012,44 @@ $('modalBody').addEventListener('click', e => {
   };
   if (act === 'coop') { openPanel('coop'); return; }
   if (act === 'room') { openRoom(); return; }
+  if (act === 'meet') { meetPartner(); return; }
+  if (act === 'duonew') { newSave(true); return; }
+  if (act === 'savenew') { newSave(false); return; }
+  if (act === 'saves') { openPanel('saves'); return; }
+  if (act === 'home') { save(); Cloud.push(); if (net.role) leaveCoop(); showTitle('title'); return; }
+  if (act === 'pick') { pickSave(id); return; }
+  if (act === 'rename') {
+    const r = Saves.get(id), name = r && window.prompt(t('saveRename'), saveName(r));
+    if (name !== null && r) { Saves.rename(id, name); Cloud.touch(); renderPanel(); }
+    return;
+  }
+  if (act === 'delsave') {
+    const r = Saves.get(id);
+    if (!r || !window.confirm(t(r.duo ? 'saveDelDuo' : 'saveDel', { n: saveName(r) }))) return;
+    const mine = id === Saves.active;
+    if (mine && net.role) leaveCoop();
+    Saves.remove(id); Cloud.touch();
+    if (mine) { S = loadState(); showTitle('saves'); } else renderPanel();
+    return;
+  }
+  if (act === 'cloud') { Cloud.prepare().catch(() => {}); openPanel('cloud'); return; }
+  if (act === 'sync') { Cloud.sync().catch(() => {}); return; }
+  if (act === 'cloudoff') { Cloud.off(); return; }
+  if (act === 'clouddel') { if (window.confirm(t('cloudDelAsk'))) Cloud.erase().catch(() => {}); return; }
   if (act === 'leave') { leaveCoop(); return; }
   if (act === 'share') { shareRoom(btn); return; }
-  if (isGuest() && ['next', 'galaxy', 'reset'].includes(act)) return;
+  if (isGuest() && ['next', 'galaxy'].includes(act)) return;
   if (act === 'start') {
+    if (duo() && !net.on) { openPanel('coop'); if (duo().bound && net.state !== 'waiting') meetPartner(); return; }
+    // with the backup on, first look whether another device has played on
+    if (Cloud.on && !Cloud.live && !net.role && !syncAsked) {
+      syncAsked = syncWait = true;
+      const go = () => { if (syncWait) { syncWait = false; if (panel === 'title') $('modalBody').querySelector('[data-act=start]').click(); } };
+      Cloud.sync().then(go, go);
+      renderPanel();
+      return;
+    }
+    syncWait = false;
     S.started = true;
     ensureMissions();
     save();
@@ -1024,14 +1102,6 @@ $('modalBody').addEventListener('click', e => {
   if (act === 'shake') { S.shake = parseFloat(id); trauma = 0.5; }
   if (act === 'flash') S.reduceFlash = id === '1';
   if (act === 'view') setView(id);
-  if (act === 'reset') {
-    if (!window.confirm(t('resetConfirm'))) return;
-    const keep = { lang: S.lang, mute: S.mute, shake: S.shake, reduceFlash: S.reduceFlash, view: S.view };
-    S = Object.assign(freshState(), keep, { started: true });
-    banners = [];
-    genWorld();
-    ensureMissions();
-  }
   if (SHOP.includes(act)) {
     if (isGuest()) { send('act', act, id); beep(660, 0.08, 'triangle', 0.05); if (act === 'decor') closePanel(); return; }
     if (doShop(act, id) === 'closed') return;
@@ -1992,6 +2062,75 @@ function updateCut(dt) {
   if (cutT >= CUT_END) endCutscene();
 }
 
+// ---------------------------------------------------------------- saved games
+let syncWait = false, syncAsked = false;
+const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const duoWho = r => { const d = r ? r.duo : duo(); return (d && d.who) || t('partner'); };
+const saveName = r => (r.name || (r.duo ? t('saveDuo', { w: duoWho(r) }) : t('saveSolo', { n: r.n }))) + (r.copy ? ' (' + t('saveCopy') + ')' : '');
+const when = ms => new Date(ms).toLocaleString(S.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function showTitle(name) {
+  banners = []; combo = 0; warn = false; buildShow = 0; event = null; mode = 'title'; SHOW.S = null; joy = null;
+  $('hud').hidden = true;
+  offline = computeOffline();
+  genWorld(); applyLang(); openPanel(name);
+}
+function pickSave(id) {
+  if (!Saves.get(id)) return;
+  if (id !== Saves.active) {
+    if (net.role) leaveCoop();
+    Saves.select(id); S = loadState(); net.back = null; net.state = 'idle'; net.err = '';
+  }
+  showTitle('title');
+}
+function newSave(shared) {
+  if (Saves.full) { window.alert(t('saveFull', { n: Saves.MAX })); return; }
+  if (net.role) leaveCoop();
+  const data = Object.assign(freshState(), { started: true });
+  Saves.select(Saves.add(data, shared ? { who: '', bound: 0 } : 0).id);
+  Cloud.touch();
+  S = loadState(); net.back = null; net.err = '';
+  showTitle(shared ? 'coop' : 'title');
+  if (shared) openRoom();
+}
+function savesPanel() {
+  const row = r => `<div class="row ${r.id === Saves.active ? 'sel' : ''}"><span class="ico">${r.duo ? '🤝' : '🧑‍🚀'}</span><div class="grow"><b>${esc(saveName(r))}</b>
+      <small>${r.data.galaxy ? '🌌 ' + (r.data.galaxy + 1) + ' · ' : ''}🌀 ${t('sector', { n: r.data.sector })} · ⭐ ${r.data.level} · 📖 ${r.data.seen.length}/${CURIO_IDS.length}<br>${when(r.last)}</small></div>
+      <div class="acts wide"><button class="btn green" data-act="pick" data-id="${r.id}">${t(r.id === Saves.active ? 'saveOpen' : 'saveLoad')}</button>
+      <button class="btn" data-act="rename" data-id="${r.id}" aria-label="${t('saveRename')}" title="${t('saveRename')}">✏️</button>
+      <button class="btn red" data-act="delsave" data-id="${r.id}" aria-label="${t('saveDelBtn')}" title="${t('saveDelBtn')}">🗑️</button></div></div>`;
+  return `${Saves.all.map(row).join('') || `<p class="center">${t('saveNone')}</p>`}
+    <div class="titlerow"><button class="btn big" data-act="savenew">➕ ${t('saveNew')}</button><button class="btn big violet" data-act="duonew">🤝 ${t('saveNewDuo')}</button></div>
+    <p><small>${t('duoWhat')}</small></p>
+    ${Cloud.ready ? `<div class="row"><span class="ico">☁️</span><div class="grow"><b>${t('cloudTitle')}</b><small>${Cloud.on ? cloudLine() : t('cloudSub')}</small></div><div class="acts"><button class="btn green" data-act="cloud">${t('coopOpen')}</button></div></div>` : ''}`;
+}
+const cloudLine = () => (Cloud.busy ? t('cloudBusy') : Cloud.problem ? t('cloudErr_' + Cloud.problem) : Cloud.live && Cloud.saved ? t('cloudSaved', { d: when(Cloud.saved) }) : Cloud.on ? t('cloudIdle') : '');
+function cloudPanel() {
+  const wait = Cloud.busy ? 'disabled' : '', line = cloudLine();
+  const priv = `<p class="center"><small><a href="privacy.html" target="_blank" rel="noopener">${t('privacy')}</a></small></p>`;
+  if (!Cloud.on) return `<div class="bigico">☁️</div><p>${t('cloudText')}</p>${line ? `<p class="${Cloud.busy ? 'center' : 'warnbox'}">${line}</p>` : ''}
+    <button class="btn big green" data-act="sync" ${wait}>${t('cloudOn')}</button><p><small>🔒 ${t('cloudPriv')}</small></p>${priv}`;
+  return `<div class="bigico">☁️✔️</div><p class="center"><b>${t('cloudWho', { w: esc(Cloud.who || 'Google') })}</b></p><p class="${Cloud.problem && !Cloud.busy ? 'warnbox' : 'center'}">${line}</p>
+    <button class="btn big green" data-act="sync" ${wait}>${t(Cloud.live ? 'cloudNow' : 'cloudAgain')}</button>
+    <div class="titlerow"><button class="btn" data-act="cloudoff" ${wait}>${t('cloudOff')}</button><button class="btn red" data-act="clouddel" ${wait}>${t('cloudDel')}</button></div><p><small>${t('cloudHow')}</small></p>${priv}`;
+}
+function setupCloud() {
+  Cloud.init({
+    read: () => ({ recs: Saves.all, gone: Saves.gone }),
+    write(recs, gone) {
+      const was = Saves.cur, last = was ? was.last : 0;
+      Saves.replace(recs, gone);
+      if (mode !== 'title' || net.role) return;
+      if (!Saves.active && Saves.all[0]) Saves.select(Saves.all[0].id);
+      if (Saves.cur !== null && was && Saves.cur.id === was.id && Saves.cur.last === last) return;
+      S = loadState(); offline = computeOffline(); SHOW.S = null; genWorld(); applyLang();
+    },
+    playing: () => (isGuest() ? net.duoId : mode !== 'title' || net.role ? Saves.active : null),
+    changed() { if (['title', 'saves', 'cloud', 'settings'].includes(panel) && !pressing) renderPanel(); },
+    warn(p) { if (mode === 'play' && p === 'login') toast('☁️ ' + t('cloudErr_login'), 6000); }
+  });
+}
+
 // ---------------------------------------------------------------- co-op
 // The host runs the world and owns the save. The guest steers their own astronaut, collects and
 // builds along; everything shared is asked of the host. A player with an open panel is "away":
@@ -2078,6 +2217,8 @@ function sendWorld() {
 function hostTick() {
   if (net.world !== worldId) sendWorld();
   net.slow += MSG_EVERY;
+  const rec = Saves.cur;
+  if (rec && rec.duo && rec.rev !== net.rev) { net.rev = rec.rev; send('rev', net.rev); }
   if (net.slow > 0.2) { net.slow = 0; sendState(false); }
   sendList('items', items); sendList('falling', falling); sendList('storm', storm);
   const still = JSON.stringify([wrecks.map(wreckRow), airs.map(airRow)]);
@@ -2094,7 +2235,43 @@ function hostTick() {
   });
   if (mode === 'done' && !net.done) { sendState(true); net.done = true; send('done'); }
 }
+// ----- shaking hands: names first, and for a shared station the question whose copy is the newer one
+const raw = (...msg) => window.Net.send(msg);
+function greet() {
+  const rec = Saves.cur, d = rec && rec.duo;
+  net.greet = true;
+  raw('hi', Saves.me, d ? rec.id : 0, d ? rec.rev : 0);
+  clearTimeout(net.greetT);
+  net.greetT = setTimeout(() => { if (net.greet) { if (duo()) window.Net.kick(); else welcome(); } }, 7000);     // no answer: an older version of the game
+}
+function welcome() {
+  net.greet = false; clearTimeout(net.greetT);
+  if (duo()) { Saves.setDuo(Saves.active, { who: net.who || duo().who, bound: 1 }); Cloud.touch(); }
+  net.world = -1; net.rev = -1; net.on = true; net.state = 'on';
+  jingle([523, 659, 784]);
+  if (mode === 'title') { if (panel === 'coop') renderPanel(); return; }
+  if (panel === 'coop') closePanel();
+  toast(t('coopArrived'), 4200); hint('coop');
+}
 const hostHears = {
+  hi(who, rev) {
+    if (!net.greet) return;
+    net.who = Saves.cleanName(who);
+    const rec = Saves.cur;
+    if (rec && rec.duo) {
+      if (rec.duo.bound && !(rev >= 0)) { raw('other'); net.greet = false; clearTimeout(net.greetT); setTimeout(() => window.Net.kick(), 300); return; }
+      if (rev > rec.rev) { net.give = true; raw('give'); return; }
+    }
+    welcome();
+  },
+  save(data, rev) {                                      // the partner has played on with our station since
+    if (!net.give || !net.greet || !duo() || !data || typeof data !== 'object') return;
+    net.give = false;
+    Saves.write(Saves.active, Object.assign(cleanState(data), { day: S.day, dayN: S.dayN }), Math.floor(clamp(num(rev), 0, 1e12)));
+    S = loadState();
+    showTitle('coop');
+    welcome();
+  },
   p: hearMate,
   lang(l) { if (l === 'de' || l === 'en') net.lang = l; },
   take(i) {
@@ -2136,14 +2313,23 @@ function openWorld(w) {
   $('modal').hidden = true; $('hud').hidden = false;
 }
 const guestHears = {
-  full() { leaveCoop('full'); },
+  full() { if (net.room === 'meet') { const id = net.meetId; setTimeout(() => { if (net.room === 'meet' && !net.on && net.meetId === id && net.role) { net.state = 'waiting'; window.Net.meet(id); } }, 2500); } else leaveCoop('full'); },
+  hi(who, id, rev) {
+    if (net.on) return;
+    net.who = Saves.cleanName(who); net.duoId = Saves.okId(id) ? id : null; net.rev = num(rev);
+    const rec = net.duoId && Saves.get(net.duoId);
+    raw('hi', Saves.me, rec ? rec.rev : -1);
+  },
+  give() { const rec = !net.on && net.duoId && Saves.get(net.duoId); if (rec) raw('save', rec.data, rec.rev); },
+  other() { leaveCoop('other'); },
+  rev(n) { net.rev = Math.floor(clamp(num(n), 0, 1e12)); },
   s(d) {
     if (!d || typeof d !== 'object') return;
     if (!net.home) {                                     // from here on S is the host's; my own save rests untouched
       save();
-      net.home = true; net.loot = { n: 0, cur: [] };
-      const mine = S;
-      S = freshState();
+      net.home = true; net.loot = { n: 0, cur: [] }; net.paid = { n: 0, coins: 0, cur: 0 };
+      const rec = net.duoId && Saves.get(net.duoId), mine = net.duoId ? Object.assign(stateOf(rec), { started: true }) : S;
+      S = Object.assign(freshState(), cleanSettings());
       for (const k of LOCAL_KEYS) S[k] = mine[k];
     }
     const built = S.modules.length, dec = S.decor.length, base = freshState();
@@ -2288,6 +2474,7 @@ function netTick(dt) {
   if (net.t > 0) return;
   net.t = MSG_EVERY;
   if (net.role === 'host') hostTick(); else guestTick();
+  if (isGuest() && time - (net.keptAt || 0) > 5) { net.keptAt = time; keepGuest(); }
   refreshPanel(false);
 }
 // a hidden or covered tab gets no animation frames, but the other player is still out there
@@ -2318,43 +2505,55 @@ function refreshPanel(now) {
 }
 
 // ----- opening, joining, leaving
-function openRoom() { net.role = 'host'; net.state = 'opening'; net.code = ''; window.Net.host(); renderPanel(); }
+function openRoom() {
+  if (duo() && duo().bound) { if (!window.confirm(t('duoRebind', { w: duoWho() }))) return; Saves.setDuo(Saves.active, { who: duo().who, bound: 0 }); }
+  net.room = 'code'; net.err = ''; net.back = null; net.role = 'host'; net.state = 'opening'; net.code = ''; window.Net.host(); renderPanel(); }
 function joinRoom(code) {
   net.code = window.Net.cleanCode(code);
   if (net.code.length !== window.Net.LEN) { net.err = 'short'; net.state = 'error'; renderPanel(); return; }
-  net.role = 'guest'; net.state = 'joining'; window.Net.join(net.code); renderPanel();
+  if (!isGuest() && S.started) save();
+  net.role = 'guest'; net.room = 'code'; net.state = 'joining'; window.Net.join(net.code); renderPanel();
 }
-// what the guest takes home: coins for the help and every find for their own album
+// what the guest takes home. From a shared station: the station itself. From helping: coins and every find for their own album.
+function keepGuest() {
+  if (!net.home || noSave) return;
+  if (net.duoId) { S.lastSeen = Date.now(); Saves.write(net.duoId, cleanState(S), net.rev, { who: net.who || duoWho(Saves.get(net.duoId) || { duo: 0 }), bound: 1 }); } else bankLoot();
+  Cloud.touch();
+}
 function bankLoot() {
-  if (!net.home) return null;
-  const host = S, loot = net.loot;
-  S = loadState();
-  for (const k of LOCAL_KEYS) if (['lang', 'mute', 'shake', 'reduceFlash', 'view', 'hints'].includes(k)) S[k] = host[k];
-  const coins = Math.round(Math.min(loot.n, 1500) * 3 * recycleMult());
+  const host = S, loot = net.loot, paid = net.paid, rec = Saves.home;
+  if (!loot.n && !loot.cur.length) return;
+  net.loot = { n: 0, cur: [] };
+  S = stateOf(rec);
+  const n = Math.min(loot.n, Math.max(0, 1500 - paid.n)), coins = Math.round(n * 3 * recycleMult());
   S.credits += coins; S.stats.coins += coins;
   for (const id of loot.cur) {
     S.curios[id] = (S.curios[id] || 0) + 1;
     if (!S.seen.includes(id)) S.seen.push(id);
     if (!S.fresh.includes(id)) S.fresh.push(id);
   }
-  net.loot = { n: 0, cur: [] };
-  try { if (!noSave && (S.started || coins || loot.cur.length)) localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage blocked */ }
-  const mine = S;
+  Object.assign(S.hints, host.hints);
+  paid.n += loot.n; paid.coins += coins; paid.cur += loot.cur.length;
+  if (rec) Saves.write(rec.id, S); else { S.started = true; Saves.select(Saves.add(S).id); }
   S = host;
-  return { mine, coins, n: loot.cur.length };
 }
 function leaveCoop(why) {
-  const guest = net.home, back = guest ? bankLoot() : null;
-  window.Net.close();
-  Object.assign(net, { on: false, role: null, state: why ? 'error' : 'idle', err: why || '', home: false, seen: false });
+  const guest = net.home, shared = guest && net.duoId;
+  if (guest) keepGuest(); else if (S.started) save();
+  window.Net.close(); clearTimeout(net.greetT);
+  net.back = !guest ? null : shared ? { kept: true } : { coins: net.paid.coins, n: net.paid.cur };
+  Object.assign(net, { on: false, role: null, state: why ? 'error' : 'idle', err: why || '', home: false, seen: false, greet: false, give: false, duoId: null, room: '' });
   if (guest) {
-    S = back.mine;
-    net.back = back; SHOW.S = null;
-    banners = []; combo = 0; warn = false; buildShow = 0; event = null; mode = 'title';
-    $('hud').hidden = true;
-    genWorld(); applyLang();
-    openPanel('coop');
+    if (shared) Saves.select(shared);
+    S = loadState();
+    Cloud.push();
+    showTitle('coop');
   } else if (panel === 'coop') renderPanel();
+}
+// two devices with the same shared station find each other without a code
+function meetPartner() {
+  net.role = 'host'; net.state = 'waiting'; net.err = ''; net.code = ''; net.room = 'meet'; net.meetId = Saves.active; net.back = null;
+  window.Net.meet(net.meetId); renderPanel();
 }
 function setupNet() {
   if (!window.Net) return;
@@ -2362,20 +2561,24 @@ function setupNet() {
     if (state === 'waiting') { net.state = 'waiting'; net.code = info; }
     if (state === 'error') { net.state = 'error'; net.err = info; net.role = null; }
     if (state === 'open') {
+      net.role = info; net.greet = net.give = false; net.duoId = null; net.who = '';
       net.lastLang = net.lang; net.lang = S.lang; net.seen = false; net.t = 0; net.slow = 0; net.rockT = 0; net.statsAt = 0; net.still = ''; net.world = -1; net.done = false;
       Object.assign(mate, { combo: 0, comboT: 0, away: true, cut: false, x: 0, y: -40, tx: 0, ty: -40 });
       net.back = null;
-      if (net.role === 'host') {
-        net.on = true; net.state = 'on';
-        jingle([523, 659, 784]);
-        if (mode === 'title') { /* the panel says so */ } else { if (panel === 'coop') closePanel(); toast(t('coopArrived'), 4200); hint('coop'); }
-      }
+      if (net.role === 'host') greet();
     }
     if (state === 'lost') {
-      if (net.role === 'guest') { leaveCoop('lost'); return; }
-      net.on = false; net.seen = false; net.state = 'waiting';
+      if (net.role === 'guest') {
+        if (net.home) { leaveCoop('lost'); return; }
+        if (net.room === 'meet') { net.state = 'waiting'; window.Net.meet(net.meetId); } else leaveCoop('lost');
+        return;
+      }
+      const was = net.on;
+      net.on = false; net.seen = false; net.greet = net.give = false; net.state = 'waiting';
+      if (was) save();
+      if (duo() && duo().bound && net.room !== 'meet') { net.room = 'meet'; net.meetId = Saves.active; net.code = ''; window.Net.meet(net.meetId); }     // from now on without a code
       if (sos && sos.who === 'mate') sos.follow = false;
-      if (mode !== 'title') toast(t('coopLeft', { c: net.code }), 5200);
+      if (was && mode !== 'title') toast(duo() ? t('duoLeft', { w: duoWho() }) : t('coopLeft', { c: net.code }), 5200);
     }
     if (panel === 'coop') renderPanel();
   });
@@ -2388,18 +2591,28 @@ function setupNet() {
   if (m) { net.invite = window.Net.cleanCode(m[1]); history.replaceState(null, '', location.pathname + location.search); }
 }
 function coopPanel() {
-  const back = net.back ? `<div class="row"><span class="ico">🎒</span><div class="grow"><b>${t('coopLoot')}</b><small>+${net.back.coins} 🪙${net.back.n ? ' · +' + net.back.n + ' 🎁' : ''}</small></div></div>` : '';
-  const play = mode === 'title' ? `<button class="btn big green" data-act="start">▶ ${t(net.on ? 'coopGo' : 'coopAhead')}</button>` : '';
+  const d = duo(), nameRow = `<label class="setrow"><span>${t('myName')}</span><input id="myName" class="name" maxlength="18" autocomplete="off" value="${esc(Saves.me)}"></label>`;
+  const back = net.back && net.back.kept ? `<div class="row"><span class="ico">🤝</span><div class="grow"><b>${t('duoKept')}</b><small>${t('duoKeptSub')}</small></div></div>` : net.back ? `<div class="row"><span class="ico">🎒</span><div class="grow"><b>${t('coopLoot')}</b><small>+${net.back.coins} 🪙${net.back.n ? ' · +' + net.back.n + ' 🎁' : ''}</small></div></div>` : '';
+  const play = mode === 'title' && (!d || net.on) ? `<button class="btn big green" data-act="start">▶ ${t(net.on ? 'coopGo' : 'coopAhead')}</button>` : '';
   if (net.state === 'opening' || net.state === 'joining') return `<div class="bigico">📡</div><p class="center">${t(net.state === 'opening' ? 'coopOpening' : 'coopJoining')}</p><p class="center"><button class="btn" data-act="leave">${t('cancel')}</button></p>`;
+  if (net.state === 'waiting' && net.room === 'meet') return `<div class="bigico">📡</div><p class="center"><b>${t('duoWait', { w: esc(duoWho()) })}</b></p><p class="center"><small>${t('duoWaitSub', { w: esc(duoWho()) })}</small></p>
+    <p class="center"><button class="btn red" data-act="leave">${t('cancel')}</button></p>`;
   if (net.state === 'waiting') return `<p class="center">${t('coopTell')}</p><div class="code" aria-label="${[...net.code].join(' ')}">${[...net.code].map(c => `<b>${c}</b>`).join('')}</div>
-    <button class="btn big" data-act="share">🔗 ${t('coopShare')}</button><p class="center"><small>${t('coopWait')}</small></p>${play}
+    <button class="btn big" data-act="share">🔗 ${t('coopShare')}</button><p class="center"><small>${t(d ? 'duoCodeWait' : 'coopWait')}</small></p>${play}
     <p class="center"><button class="btn red" data-act="leave">${t('coopClose')}</button></p>`;
-  if (net.state === 'on') return `<div class="bigico">👩‍🚀🤝👨‍🚀</div><p class="center"><b>${t(net.role === 'host' ? 'coopOnHost' : 'coopOnGuest')}</b></p>${play}
+  if (net.state === 'on') return `<div class="bigico">👩‍🚀🤝👨‍🚀</div><p class="center"><b>${net.role === 'guest' && !net.duoId ? t('coopOnGuest') : net.duoId || d ? t('duoOn', { w: esc(net.who || t('partner')) }) : t('coopOnHost')}</b></p>${play}
     <p class="center"><button class="btn red" data-act="leave">${t('coopLeave')}</button></p>`;
-  return `${net.state === 'error' && net.err ? `<p class="warnbox">${t('coopErr_' + net.err)}</p>` : ''}${back}<p>${t('coopText')}</p>
+  const err = net.state === 'error' && net.err ? `<p class="warnbox">${t('coopErr_' + (net.err === 'lost' && d ? 'duolost' : net.err))}</p>` : '';
+  const join = `<form class="join" id="joinForm"><input id="joinCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC23" aria-label="${t('coopCode')}" value="${net.invite || (net.err === 'lost' && !d ? net.code : '')}">
+    <button class="btn violet" type="submit">🚀 ${t('coopJoin')}</button></form>`;
+  const foot = `${nameRow}<p><small>🔒 ${t('coopPriv')}</small></p>`;
+  if (d) return `${err}${back}<p>${t(d.bound ? 'duoText' : 'duoTextNew', { w: esc(duoWho()) })}</p>
+    ${d.bound ? `<button class="btn big green" data-act="meet">🤝 ${t('duoMeet', { w: esc(duoWho()) })}</button><p class="center"><button class="btn small" data-act="room">${t('duoAgain', { w: esc(duoWho()) })}</button></p>` : `<button class="btn big green" data-act="room">🏠 ${t('coopHost')}</button>`}
+    <p><small>${t('duoOther')}</small></p>${join}${foot}`;
+  return `${err}${back}<p>${t('coopText')}</p>
+    ${join}<p><small>${t('coopJoinSub')}</small></p>
     <button class="btn big green" data-act="room">🏠 ${t('coopHost')}</button><p><small>${t('coopHostSub')}</small></p>
-    <form class="join" id="joinForm"><input id="joinCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC23" aria-label="${t('coopCode')}" value="${net.invite || (net.err === 'lost' ? net.code : '')}">
-    <button class="btn violet" type="submit">🚀 ${t('coopJoin')}</button></form><p><small>${t('coopJoinSub')}</small></p><p><small>🔒 ${t('coopPriv')}</small></p>`;
+    <button class="btn big violet" data-act="duonew">🤝 ${t('saveNewDuo')}</button><p><small>${t('duoWhat')}</small></p>${foot}`;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -3087,7 +3300,7 @@ function drawMate(P, k) {
     ctx.strokeStyle = 'rgba(141,243,224,0.85)'; ctx.lineWidth = 4 * s; ctx.setLineDash([10 * s, 8 * s]); ctx.lineDashOffset = -time * 40 * s;
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
   }
-  const tag = (mate.cut ? '🚑 ' : mate.away ? '⏸️ ' : '') + t('partner');
+  const tag = (mate.cut ? '🚑 ' : mate.away ? '⏸️ ' : '') + (net.who || t('partner'));
   if (sc[0] > 30 && sc[0] < W - 30 && sc[1] > 90 && sc[1] < H - 20 && !(q[2] >= 1)) {
     if (mate.cut) return;
     const y = flat ? q[1] - 40 : q[1] - 8;
@@ -3544,8 +3757,8 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.started) save(); });
-window.addEventListener('pagehide', () => { if (isGuest()) bankLoot(); else if (S.started) save(); if (window.Net) window.Net.close(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.started) { save(); Cloud.push(); } });
+window.addEventListener('pagehide', () => { if (isGuest()) keepGuest(); else if (S.started) save(); Cloud.push(); if (window.Net) window.Net.close(); });
 
 resize();
 initStars();
@@ -3553,6 +3766,7 @@ offline = computeOffline();
 genWorld();
 applyLang();
 setupNet();
+setupCloud();
 openPanel(net.invite ? 'coop' : 'title');
 requestAnimationFrame(frame);
 
@@ -3566,11 +3780,11 @@ window.__game = {
   get banners() { return banners.length; },
   get items() { return items; },
   get counts() { return { items: items.length, rocks: rocks.length, foes: foes.length, zones: zones.length, parts: parts.length }; },
-  net, mate, people,
+  net, mate, people, cleanState,
   xpNeed, upCost, achReward, newMission, startEvent, startCutscene, modCost,
   get extras() { return { wrecks, worms, holes, falling, boss, sos, ship, event, airs, streams, storm, comet, rocks, zones, foes }; },
   setCut(v) { cutT = v; }, buildModule(i) { buildModule(MODULES[i], padPos(i)); }, eventNow() { eventT = 0; },
-  wipe() { noSave = true; localStorage.removeItem(SAVE_KEY); location.reload(); },
+  wipe() { noSave = true; for (const k of [Saves.KEY, Saves.OLD, Cloud.KEY]) localStorage.removeItem(k); location.reload(); },
   step(dt, n = 1) { frameAt = performance.now(); for (let i = 0; i < n; i++) { time += dt; advance(dt, false); } }
 };
 })();

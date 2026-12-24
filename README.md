@@ -31,6 +31,17 @@ Auf dem Startbildschirm oder in den Einstellungen „Zu zweit spielen“ wählen
 - Dicht beieinander teilen sich beide die Luft, und Wracks sind zu zweit doppelt so schnell geborgen.
 - Es gibt keinen eigenen Server: Die Browser verbinden sich direkt (WebRTC). Nur zum Finden über den Code dient der kostenlose öffentliche Vermittler von [PeerJS](https://peerjs.com). In streng abgeschotteten Netzen kann die direkte Verbindung scheitern.
 
+### Partner-Stationen
+
+Eine Partner-Station gehört genau zwei Spielern. Beim ersten Mal verbinden sie sich mit einem Code, danach finden sich ihre Geräte von selbst: Beide öffnen die Station und tippen auf „Verbinden“. Beide speichern die ganze Station, und beim Verbinden gilt die neuere Fassung.
+
+## Spielstände und Google Drive
+
+- Bis zu zwölf Spielstände nebeneinander, eigene und Partner-Stationen (Startbildschirm, Knopf 💾).
+- Gespeichert wird im Browser. Wer möchte, meldet sich mit Google an: Dann liegen die Spielstände zusätzlich in einem versteckten Ordner im eigenen Google Drive (`drive.appdata`), und man kann auf jedem Gerät weiterspielen. Einen eigenen Server gibt es nicht ([Datenschutz](privacy.html)).
+- Die Google-Anmeldung braucht eine OAuth-Client-ID in `src/cloud.js` (`CLIENT_ID`). Ist sie leer, blendet das Spiel die Funktion aus.
+- Zum Testen ohne Google-Konto: `tools/fakegoogle.js`.
+
 ## Lokal starten
 
 Das Spiel besteht nur aus statischen Dateien, ohne Build-Schritt:
