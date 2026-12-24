@@ -542,3 +542,84 @@ export function makeSauerstern() {                        // the star the whole 
   g.add(b, a, rays, star); g.userData = { star, rays, a, b };
   return g;
 }
+
+// ---------------------------------------------------------------- first person: the astronaut's own hands
+export function makeHands() {
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.5, 200), rig = new THREE.Group();
+  scene.add(new THREE.HemisphereLight('#ffffff', '#5a6fb0', 2.2), rig);
+  const sun = new THREE.DirectionalLight('#fff1d8', 1.9); sun.position.set(-20, 40, 30); scene.add(sun);
+  const suit = lam('#f4f6fb'), glove = lam('#ff8a5c'), palmM = lam('#8b97ae');
+  const wc = document.createElement('canvas'); wc.width = 128; wc.height = 80;
+  const wt = new THREE.CanvasTexture(wc); wt.colorSpace = THREE.SRGBColorSpace;
+  const sides = [-1, 1].map(s => {
+    const arm = new THREE.Group(), hand = new THREE.Group(), fingers = [];
+    const sleeve = mesh(new THREE.CylinderGeometry(3.1, 4.6, 26, 20), suit, 0, 0, 14); sleeve.rotation.x = -Math.PI / 2;       // narrow end at the hand
+    const ring = mesh(new THREE.TorusGeometry(3.3, 0.75, 10, 24), glove, 0, 0, 1.2), fold = mesh(new THREE.TorusGeometry(3.6, 0.5, 8, 24), palmM, 0, 0, 7);
+    arm.add(sleeve, ring, fold, hand);
+    const palm = ball(glove, 1, 0, 0, -3.4); palm.scale.set(3.3, 1.9, 3.9);
+    const pad = ball(palmM, 1, 0, -0.75, -3.4); pad.scale.set(2.7, 1.5, 3.2);
+    hand.add(palm, pad);
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Group(), tip = new THREE.Group(); f.position.set((i - 1.5) * 1.55, 0.1, -6.4 + Math.abs(i - 1.4) * 0.45);
+      const a = mesh(new THREE.CapsuleGeometry(0.82, 1.9, 4, 10), glove, 0, 0, -1.1); a.rotation.x = Math.PI / 2;
+      const b = mesh(new THREE.CapsuleGeometry(0.76, 1.5, 4, 10), glove, 0, 0, -1); b.rotation.x = Math.PI / 2;
+      tip.position.z = -2.4; tip.add(b); f.add(a, tip); fingers.push([f, tip]); hand.add(f);
+    }
+    const th = new THREE.Group(); th.position.set(-s * 2.9, -0.2, -2.6); th.rotation.y = s * 0.75;
+    const tm = mesh(new THREE.CapsuleGeometry(0.95, 2.4, 4, 10), glove, 0, 0, -1.7); tm.rotation.x = Math.PI / 2; th.add(tm); hand.add(th);
+    if (s < 0) {                                           // a little oxygen display on the left wrist
+      const box2 = block(lam('#24365e'), 5.4, 1.1, 4.2, 0.8, 3.5, 4.2), scr = mesh(new THREE.PlaneGeometry(4.8, 3.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: wt }), 0.8, 4.08, 4.2);
+      arm.add(box2, scr);
+    }
+    rig.add(arm);
+    return { s, arm, hand, fingers, th, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, curl: 0.4 };
+  });
+  const hammer = new THREE.Group(); hammer.position.set(0, -1.2, -5);
+  hammer.add(can(lam('#b07a45'), 0.75, 15, 0, 4, 0), block(lam('#9aa7bd'), 3.4, 3.4, 7.5, 0, 11.5, -0.6)); hammer.visible = false;
+  sides[1].hand.add(hammer);
+  let grabT = 0, grabSide = 0, lastPop = 0, drawn = '', last = 0;
+
+  function tick(D, t, sp) {
+    const p = D.player, dt = Math.min(0.1, Math.max(0.001, t - last)), aspect = D.W / D.H, wk = p.walkK || 0; last = t;
+    cam.aspect = aspect; cam.updateProjectionMatrix();
+    const half = Math.tan(55 * Math.PI / 360) * 30 * aspect, bx = Math.min(11.5, half * 0.6), sc = Math.min(0.82, 0.45 + half / 45);
+    // is something worth grabbing right ahead?
+    const c = Math.cos(D.ego.yaw), n = Math.sin(D.ego.yaw);
+    let reach = 0, rs = 1;
+    for (const it of D.items) {
+      const dx = it.x - p.x, dy = it.y - p.y, f = dx * c + dy * n, d = Math.hypot(dx, dy);
+      if (d < 190 && f > d * 0.6) { const v = 1 - Math.max(0, d - 40) / 150; if (v > reach) { reach = v; rs = dy * c - dx * n > 0 ? 1 : -1; } }
+    }
+    if (p.pop > 0.8 && lastPop < 0.8) { grabT = 0.3; grabSide = reach > 0 ? rs : -grabSide || 1; }
+    lastPop = p.pop; grabT = Math.max(0, grabT - dt);
+    const salvage = D.wrecks.some(w => w.prog > 0 && !(w.wait > 0) && Math.hypot(w.x - p.x, w.y - p.y) < 90);
+    const build = p.buildT > 0, hurt = p.inv > 0.85, step = (p.walkT || 0) * 0.1, k = Math.min(1, dt * 12);
+    hammer.visible = build;
+    for (const q of sides) {
+      const s = q.s, sway = Math.sin(t * 1.7 + s) * 0.5;
+      let x = s * bx + (half < 12 && s < 0 ? 1.7 : 0), y = -10.2 + sway, z = -27, rx = 0.32, ry = s * 0.16, rz = s * -0.12, curl = 0.45;
+      if (wk > 0.5) { y += Math.sin(step * 2 + (s > 0 ? Math.PI : 0)) * 1.6 * sp; z += Math.sin(step + (s > 0 ? Math.PI : 0)) * 3.2 * sp; curl = 0.8; }
+      else { z -= 3 * sp; y += 1.4 * sp; x += s * 1.1 * sp; rz += s * -0.3 * sp; curl = 0.3; if (p.thrust) y += Math.sin(t * 31 + s) * 0.1; }       // gliding, arms stretched out
+      if (reach > 0 && rs === s && !build) { z -= 8 * reach; x -= s * bx * 0.5 * reach; y += 3.6 * reach; curl = 0.45 - 0.45 * reach; ry *= 1 - reach * 0.6; }
+      if (grabT > 0 && grabSide === s) { const g = Math.sin((1 - grabT / 0.3) * Math.PI); z -= 6 * g; x -= s * 3 * g; y += 2.6 * g; curl = 1.5; }
+      if (salvage) { z -= 8 + Math.sin(t * 17 + s) * 1.6; x -= s * bx * 0.45; y += 3 + Math.cos(t * 13 + s * 2) * 1.1; curl = 0.9 + Math.sin(t * 15 + s) * 0.35; }
+      if (build && s > 0) { const h = Math.sin(t * 20); x -= bx * 0.42; y += 3 + h * 2.4; z -= 4; rx = 0.35 + h * 0.6; curl = 1.6; }
+      if (build && s < 0) { x += bx * 0.35; z -= 6; y += 1; curl = 0.2; }
+      if (hurt) { y += 7; z -= 2; rx = 0.95; curl = 0.05; }
+      if (D.ego.warn) { x += Math.sin(t * 38 + s) * 0.16; y += Math.cos(t * 33) * 0.16; }
+      for (const [a, v] of [['x', x], ['y', y], ['z', z], ['rx', rx], ['ry', ry], ['rz', rz], ['curl', curl]]) q[a] += (v - q[a]) * (build && s > 0 ? Math.min(1, k * 3) : k);
+      q.arm.position.set(q.x, q.y, q.z); q.arm.rotation.set(q.rx, q.ry, q.rz); q.arm.scale.setScalar(sc);
+      q.fingers.forEach(([f, tip], i) => { f.rotation.x = -q.curl * (0.85 + i * 0.07); tip.rotation.x = -q.curl * 1.1; });
+      q.th.rotation.x = -q.curl * 0.4;
+    }
+    const key = D.ego.secs + (D.ego.warn ? 'w' : '');
+    if (key !== drawn) {
+      drawn = key;
+      const g = wc.getContext('2d'), col2 = D.ego.warn ? '#ff6b6b' : '#7df0ff';
+      g.fillStyle = '#0e1740'; g.fillRect(0, 0, 128, 80); g.fillStyle = col2; g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.fillText(D.ego.secs + ' s', 64, 44);
+      g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(12, 56, 104, 12); g.fillStyle = col2; g.fillRect(12, 56, 104 * Math.max(0, Math.min(1, D.ego.o2)), 12);
+      wt.needsUpdate = true;
+    }
+  }
+  return { scene, cam, tick };
+}

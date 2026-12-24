@@ -136,6 +136,8 @@ const EVENTS = {
 // the big goal: in this sector the last building site is not a gate but the star itself
 const STAR_SECTOR = 8;
 
+const VIEWS = ['2d', '3d', 'ego'];
+const PITCH0 = -0.1;
 const RANK_AT = [1, 3, 5, 8, 12, 16, 20, 30];
 const SECTOR_HUES = [228, 268, 195, 330, 160, 20, 290, 210];
 
@@ -149,7 +151,7 @@ function freshState() {
     mute: false,
     shake: 1,
     reduceFlash: false,
-    view3d: true,
+    view: '3d',                 // 2d | 3d | ego
     sector: 1,
     credits: 0,
     mats: { scrap: 0, ore: 0, ice: 0, crystal: 0 },
@@ -197,6 +199,8 @@ function loadState() {
       base.stats = Object.assign(freshState().stats, raw.stats);
       base.perk = Object.assign(freshState().perk, raw.perk);
       base.ach = raw.ach || {};
+      if (!['2d', '3d', 'ego'].includes(raw.view)) base.view = raw.view3d === false ? '2d' : '3d';
+      delete base.view3d;
       base.missions = Array.isArray(raw.missions) ? raw.missions : [];
       if (raw.modules && raw.modules.includes('drone')) base.droneUnlocked = true;
     }
@@ -316,11 +320,13 @@ let wrecks = [], worms = [], holes = [], falling = [], boss = null, sos = null, 
 let airs = [], streams = [], storm = [], comet = null, curioAt = 0, showDur = 3.4, doneT = 0;
 let event = null, eventT = 80, wormCd = 0, buildShow = 0, buildPos = { x: 0, y: 0 }, fireT = 0;
 const keys = {};
-let joy = null;
+let joy = null, look2 = null;
+const look = { yaw: -Math.PI / 2, pitch: PITCH0 };       // where the astronaut looks in first person
 
 function resetPlayer() {
   player = { x: 0, y: -40, vx: 0, vy: 0, ang: -Math.PI / 2, walk: true, walkK: 1, walkT: 0, buildT: 0, o2: maxO2(), inv: 0, shield: S.up.shield, thrust: false, pop: 0 };
   cam = { x: player.x, y: player.y };
+  look.yaw = player.ang; look.pitch = PITCH0;
   combo = 0;
 }
 
@@ -546,10 +552,11 @@ function updateHud() {
 
 function applyLang() {
   document.documentElement.lang = S.lang;
-  for (const [id, key] of [['btnStorage', 'storage'], ['btnUpgrades', 'upgrades'], ['btnGoals', 'goals'], ['btnStation', 'station'], ['btnSettings', 'settings'], ['missions', 'goals']]) {
+  for (const [id, key] of [['btnStorage', 'storage'], ['btnUpgrades', 'upgrades'], ['btnGoals', 'goals'], ['btnStation', 'station'], ['btnView', 'view'], ['btnSettings', 'settings'], ['missions', 'goals']]) {
     $(id).setAttribute('aria-label', t(key));
     $(id).title = t(key);
   }
+  updateViewButton();
   $('modalClose').setAttribute('aria-label', t('close'));
   document.title = t('title') + ' – ' + t('intro');
 }
@@ -686,7 +693,8 @@ const dailyCoins = i => round5((30 + 25 * i) * recycleMult());
 function openPanel(name) {
   panel = name;
   paused = true;
-  joy = null;
+  joy = null; look2 = null;
+  if (document.pointerLockElement) document.exitPointerLock();
   renderPanel();
   $('modal').hidden = false;
   $('modal').classList.toggle('titlescreen', name === 'title');
@@ -695,7 +703,7 @@ function openPanel(name) {
 }
 
 function closePanel() {
-  if (['title', 'done', 'welcome', 'daily'].includes(panel)) return;
+  if (['title', 'done', 'finale', 'welcome', 'daily'].includes(panel)) return;
   if (panel === 'storage' && S.fresh.length) { S.fresh = []; save(); }
   panel = null;
   paused = false;
@@ -842,9 +850,8 @@ function renderPanel() {
       <div class="setrow"><span>${t('reduceFlash')}</span><span class="grp">
         <button class="btn ${S.reduceFlash ? 'on' : ''}" data-act="flash" data-id="1">${t('on')}</button>
         <button class="btn ${!S.reduceFlash ? 'on' : ''}" data-act="flash" data-id="0">${t('off')}</button></span></div>
-      <div class="setrow"><span>${t('view3d')}</span><span class="grp">
-        <button class="btn ${S.view3d !== false ? 'on' : ''}" data-act="view3d" data-id="1">${t('on')}</button>
-        <button class="btn ${S.view3d === false ? 'on' : ''}" data-act="view3d" data-id="0">${t('off')}</button></span></div>
+      <div class="setrow"><span>${t('view')}</span><span class="grp">${VIEWS.map(v =>
+        `<button class="btn ${S.view === v ? 'on' : ''}" data-act="view" data-id="${v}">${t('view_' + v)}</button>`).join('')}</span></div>
       <div class="setrow"><span></span><button class="btn red" data-act="reset">${t('reset')}</button></div>`;
   }
   body.innerHTML = html;
@@ -925,10 +932,10 @@ $('modalBody').addEventListener('click', e => {
   if (act === 'mute') { S.mute = id === '1'; if (!S.mute) beep(660, 0.1); }
   if (act === 'shake') { S.shake = parseFloat(id); trauma = 0.5; }
   if (act === 'flash') S.reduceFlash = id === '1';
-  if (act === 'view3d') S.view3d = id === '1';
+  if (act === 'view') setView(id);
   if (act === 'reset') {
     if (!window.confirm(t('resetConfirm'))) return;
-    const keep = { lang: S.lang, mute: S.mute, shake: S.shake, reduceFlash: S.reduceFlash, view3d: S.view3d };
+    const keep = { lang: S.lang, mute: S.mute, shake: S.shake, reduceFlash: S.reduceFlash, view: S.view };
     S = Object.assign(freshState(), keep, { started: true });
     banners = [];
     genWorld();
@@ -972,6 +979,7 @@ $('btnUpgrades').addEventListener('click', () => openPanel('upgrades'));
 $('btnStation').addEventListener('click', () => openPanel('station'));
 $('btnGoals').addEventListener('click', () => openPanel('goals'));
 $('missions').addEventListener('click', () => openPanel('goals'));
+$('btnView').addEventListener('click', e => { setView(VIEWS[(VIEWS.indexOf(S.view) + 1) % 3]); e.currentTarget.blur(); });
 $('btnSettings').addEventListener('click', () => openPanel('settings'));
 
 // ---------------------------------------------------------------- input
@@ -983,6 +991,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyU') openPanel('upgrades');
     if (e.code === 'KeyG') openPanel('goals');
     if (e.code === 'KeyB') openPanel('station');
+    if (e.code === 'KeyV' && !e.repeat) setView(VIEWS[(VIEWS.indexOf(S.view) + 1) % 3]);
   }
   if (mode === 'cut' && cutT > 0.8 && (e.code === 'Space' || e.code === 'Enter')) endCutscene();
 });
@@ -992,18 +1001,50 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; j
 canvas.addEventListener('pointerdown', e => {
   if (mode === 'cut') { if (cutT > 0.8) endCutscene(); return; }
   if (mode !== 'play' || paused) return;
+  if (isEgo()) {
+    if (document.pointerLockElement === canvas) return;
+    if (joy && e.pointerType === 'touch') { look2 = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }   // second finger looks around
+    if (e.pointerType === 'mouse' && canvas.requestPointerLock) {
+      try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* the drag stick still works */ }
+    }
+  }
   joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
 canvas.addEventListener('pointermove', e => {
+  if (document.pointerLockElement === canvas) return;
+  if (look2 && e.pointerId === look2.id) { turnHead((e.clientX - look2.x) * 0.007, (look2.y - e.clientY) * 0.005); look2.x = e.clientX; look2.y = e.clientY; }
   if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; }
 });
-const endJoy = e => { if (joy && e.pointerId === joy.id) joy = null; };
+const endJoy = e => { if (look2 && e.pointerId === look2.id) look2 = null; if (joy && e.pointerId === joy.id) joy = null; };
 canvas.addEventListener('pointerup', endJoy);
 canvas.addEventListener('pointercancel', endJoy);
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) joy = null; });
+document.addEventListener('mousemove', e => { if (document.pointerLockElement === canvas && isEgo() && !paused) turnHead(e.movementX * 0.0024, -e.movementY * 0.002); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 const JOY_R = 56;
+function turnHead(dx, dy) {
+  look.yaw += dx;
+  look.pitch = clamp(look.pitch + dy, -1.1, 1.1);
+}
+// First person: up and down (or the stick) fly along the line of sight, left and right turn.
+// With a captured mouse the mouse turns and A/D step sideways, as in other first-person games.
+function egoInput(dt) {
+  const v = inputVector(), locked = document.pointerLockElement === canvas;
+  let side = 0, turn = v.x;
+  if (locked) {
+    side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    turn = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  } else if (Math.abs(v.y) > 0.3 && !look2) look.pitch += (PITCH0 - look.pitch) * Math.min(1, dt * 1.5);
+  look.yaw += Math.sign(turn) * Math.pow(Math.abs(turn), 1.5) * 2.5 * dt;
+  let fwd = -v.y;
+  if (joy && Math.abs(fwd) < 0.22) fwd = 0;               // a sideways thumb only turns
+  if (fwd < 0) fwd *= 0.7;
+  const c = Math.cos(look.yaw), n = Math.sin(look.yaw), m = Math.max(1, Math.hypot(fwd, side));
+  return { x: (c * fwd - n * side) / m, y: (n * fwd + c * side) / m };
+}
+
 function inputVector() {
   let x = 0, y = 0;
   if (keys.KeyA || keys.ArrowLeft) x -= 1;
@@ -1156,7 +1197,7 @@ function updatePad(dt) {
         if (player.buildT <= 0) beep(180, 0.08, 'triangle', 0.05);
         player.buildT = 0.45;
         const bd = dist(player.x, player.y, pos.x, pos.y);
-        if (bd > 6 && Math.hypot(player.vx, player.vy) < 40) player.ang = Math.atan2(pos.y - player.y, pos.x - player.x);
+        if (!isEgo() && bd > 6 && Math.hypot(player.vx, player.vy) < 40) player.ang = Math.atan2(pos.y - player.y, pos.x - player.x);
         if (Math.random() < 0.6) {
           if (parts.length > 320) parts.shift();
           parts.push({ x: pos.x + rand(-22, 22), y: pos.y + rand(-22, 22), vx: rand(-70, 70), vy: rand(-70, 70), t: 0, life: 0.4, size: rand(2, 4.5), color: Math.random() < 0.5 ? '#ffe27a' : '#ffffff' });
@@ -1176,7 +1217,7 @@ function updatePad(dt) {
 }
 
 function update(dt) {
-  const inp = inputVector();
+  const inp = isEgo() ? egoInput(dt) : inputVector();
   const sp = speed();
   const moving = Math.hypot(inp.x, inp.y) > 0.1;
 
@@ -1204,7 +1245,8 @@ function update(dt) {
   player.walkT += moved * wk;
   S.stats.dist += moved;
   S.playT += dt;
-  if (Math.hypot(player.vx, player.vy) > 12) {
+  if (isEgo()) player.ang = look.yaw;
+  else if (Math.hypot(player.vx, player.vy) > 12) {
     const target = Math.atan2(player.vy, player.vx);
     let d = target - player.ang;
     while (d > Math.PI) d -= TAU;
@@ -2291,7 +2333,21 @@ function drawWorld() {
 }
 
 // ----- 3D view: the scene is drawn by view3d.js, text and markers go on top here
-function use3D() { return S.view3d !== false && !!window.View3D && window.View3D.ok; }
+function use3D() { return S.view !== '2d' && !!window.View3D && window.View3D.ok; }
+const isEgo = () => S.view === 'ego' && use3D() && (mode === 'play' || mode === 'done');
+const egoNow = () => isEgo() && showK() < 0.35;       // while the station is shown off, the camera leaves the helmet
+
+function setView(v) {
+  if (v !== '2d' && !(window.View3D && window.View3D.ok)) { toast(t('noGL')); return; }
+  S.view = v;
+  joy = null; look2 = null;
+  look.yaw = player.ang; look.pitch = PITCH0;
+  if (v !== 'ego' && document.pointerLockElement) document.exitPointerLock();
+  updateViewButton();
+  save();
+  if (v === 'ego' && !S.hints.ego) hint('ego' + (matchMedia('(pointer: coarse)').matches ? 'Touch' : '')); else if (mode === 'play' && !paused) toast(t('view') + ': ' + t('view_' + v), 1400);
+}
+function updateViewButton() { document.body.classList.toggle('ego', S.view === 'ego'); $('btnView').textContent = t('viewShort_' + S.view); }
 
 function toScreen(x, y, h = 0) {
   if (use3D()) return window.View3D.project(x, y, h);
@@ -2319,10 +2375,28 @@ function render3D() {
     W, H, zoom, time, mode, S: title ? showcase() : S, CREW, CURIOS, RARITY, MODULES, padPos, nextModule, modCost, canAffordNext,
     worldId, worldR: worldR(), bubbleR: title ? 308 : bubbleR(), cam, player, items, rocks, foes, zones, bullets, parts, drone,
     hasDrone: title || has('drone'), wrecks, worms, holes, falling, boss, sos, ship, event, airs, streams, storm, comet,
+    ego: isEgo() ? { yaw: look.yaw, pitch: look.pitch, o2: player.o2 / maxO2(), secs: Math.ceil(player.o2), warn, bob: S.shake } : null,
     show: showK(), buildShow, showT: showDur - buildShow, star: S.won > S.galaxy && S.sector === STAR_SECTOR, won: S.won, buildPos, reduceFlash: S.reduceFlash,
     cut: mode === 'cut' ? { t: cutT, F: CUT_F, A: CUT_A, B: CUT_B, END: CUT_END } : null,
     shake: { x: 14 * s * Math.sin(shakeT * 1.7) / zoom, y: 10 * s * Math.sin(shakeT * 2.3) / zoom, roll: 0.03 * s * Math.sin(shakeT * 1.1) }
   });
+}
+
+// screen direction towards a place that is out of sight; in first person "up" means straight ahead
+const egoAngle = (x, y) => Math.atan2(y - player.y, x - player.x) - look.yaw - Math.PI / 2;
+
+// a line on the play plane; in first person the part behind the helmet is cut off
+function groundLine(P, x0, y0, x1, y1, h) {
+  if (egoNow()) {
+    const c = Math.cos(look.yaw), n = Math.sin(look.yaw), f = (x, y) => (x - player.x) * c + (y - player.y) * n - 14;
+    const a = f(x0, y0), b = f(x1, y1);
+    if (a <= 0 && b <= 0) return false;
+    if (a <= 0) { const u = a / (a - b); x0 += (x1 - x0) * u; y0 += (y1 - y0) * u; }
+    if (b <= 0) { const u = b / (b - a); x1 += (x0 - x1) * u; y1 += (y0 - y1) * u; }
+  }
+  const a = P(x0, y0, h), b = P(x1, y1, h);
+  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  return true;
 }
 
 function drawWorld3D() {
@@ -2330,7 +2404,8 @@ function drawWorld3D() {
   render3D();
   if (mode === 'title') return;
   const k = V.ppu;                                  // screen pixels per world unit near the astronaut
-  const P = (x, y, h = 0) => V.project(x, y, h);
+  const ego = egoNow();
+  const P = (x, y, h = 0) => { const q = V.project(x, y, h); return ego && q[2] >= 1 ? [-9999, -9999, 2] : q; };
   const on = q => q[2] < 1 && q[0] > -80 && q[0] < W + 80 && q[1] > -80 && q[1] < H + 80;
 
   for (const z of zones) {
@@ -2363,10 +2438,9 @@ function drawWorld3D() {
     const q = P(e.x, e.y, 52);
     if (!on(q)) continue;
     if (e.state === 'aim') {
-      const a = P(e.x, e.y, 6), b = P(e.x + e.ax * 430, e.y + e.ay * 430, 6);
       ctx.strokeStyle = `rgba(255,120,80,${0.4 + 0.35 * Math.sin(time * 30)})`; ctx.lineWidth = 6; ctx.lineCap = 'round';
       ctx.setLineDash([14, 12]);
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      groundLine(P, e.x, e.y, e.x + e.ax * 430, e.y + e.ay * 430, 6);
       ctx.setLineDash([]);
     }
     if (e.state === 'chase' || e.state === 'aim' || e.state === 'dash') label('!', q[0], q[1], 22, '#ffe27a');
@@ -2374,10 +2448,11 @@ function drawWorld3D() {
   }
 
   if (mode !== 'cut') {
-    const c = P(player.x, player.y, 24);
+    const c = ego ? [W / 2, H - 78] : P(player.x, player.y, 24);        // first person: a compass at the bottom
     const out = Math.hypot(player.x, player.y) > bubbleR();
-    const R = 40 * k;
-    if (mode === 'play' && out) {
+    const R = ego ? 30 : 40 * k;
+    if (ego && mode === 'play') { ctx.fillStyle = 'rgba(10,20,50,0.55)'; ctx.beginPath(); ctx.arc(c[0], c[1], R + 12, 0, TAU); ctx.fill(); label(Math.ceil(player.o2) + '', c[0], c[1], 22, warn ? '#ff8080' : '#fff'); }
+    if (mode === 'play' && (out || ego)) {
       const frac = clamp(player.o2 / maxO2(), 0, 1);
       ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(8,12,40,0.55)'; ctx.lineWidth = 7;
@@ -2388,7 +2463,7 @@ function drawWorld3D() {
     const g = mode === 'play' ? guideTarget() : null;
     if (g && dist(g.x, g.y, player.x, player.y) > 170) {
       const tq = P(g.x, g.y, 0), pq = P(player.x, player.y, 0);
-      const a = Math.atan2(tq[1] - pq[1], tq[0] - pq[0]);
+      const a = ego ? egoAngle(g.x, g.y) : Math.atan2(tq[1] - pq[1], tq[0] - pq[0]);
       const d = R + 22 + Math.sin(time * 6) * 4;
       ctx.save();
       ctx.translate(c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d);
@@ -2401,25 +2476,29 @@ function drawWorld3D() {
     }
     if (combo >= 3 && mode === 'play') {
       const pulse = 1 + player.pop * 0.3;
-      const y = c[1] + R + 16;
+      const y = ego ? c[1] - R - 62 : c[1] + R + 16;
       label('×' + combo, c[0], y, 16 * pulse, combo >= 20 ? '#ff8a5c' : combo >= 10 ? '#ffb86b' : '#ffe27a');
       ctx.fillStyle = 'rgba(8,12,40,0.5)'; rrect(c[0] - 18, y + 12, 36, 5, 2.5); ctx.fill();
       ctx.fillStyle = '#ffb86b'; rrect(c[0] - 18, y + 12, 36 * clamp(comboT / 2.6, 0, 1), 5, 2.5); ctx.fill();
     }
   }
 
+  if (ego && mode === 'play') drawThreats();
+
   for (const f of fx) {
     if (f.t < 0) continue;
     const u = f.t / f.life;
     if (f.type === 'text') {
-      const q = P(f.x + f.dx * u, f.y, 40);
+      let q = P(f.x + f.dx * u, f.y, 40);
+      if (ego && (!on(q) || dist(f.x, f.y, player.x, player.y) < 90)) q = [W / 2 + f.dx * 3, H * 0.6, 0];     // right at the helmet
       const pop = u < 0.15 ? 0.6 + (u / 0.15) * 0.55 : 1.15 - Math.min(0.15, u - 0.15);
       ctx.globalAlpha = 1 - u * u;
       label(f.text, q[0], q[1] - (1 - Math.pow(1 - u, 2)) * 38, f.size * pop, f.color);
       ctx.globalAlpha = 1;
     } else if (f.type === 'beam') {
       const e = u * u;
-      const a = P(f.sx, f.sy, 16), b = P(f.sx + (f.tx - f.sx) * e, f.sy + (f.ty - f.sy) * e, 16 + Math.sin(u * Math.PI) * 60);
+      const a = ego && dist(f.sx, f.sy, player.x, player.y) < 90 ? [W / 2, H * 0.8] : P(f.sx, f.sy, 16), b = P(f.sx + (f.tx - f.sx) * e, f.sy + (f.ty - f.sy) * e, 16 + Math.sin(u * Math.PI) * 60);
+      if (ego && (!on(b) || !on(a))) continue;
       ctx.strokeStyle = 'rgba(160,240,255,' + (0.5 * (1 - u)) + ')'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       emoji(f.icon, b[0], b[1], 16);
@@ -2433,6 +2512,23 @@ function drawWorld3D() {
 }
 
 // labels for wrecks, wormholes, lost astronauts and the guardian, shared by both views
+// first person: red marks on the visor for dangers beside and behind
+function drawThreats() {
+  if (Math.hypot(player.x, player.y) < bubbleR()) return;
+  const R = Math.min(W, H) * 0.34, mark = (x, y, far) => {
+    const d = dist(x, y, player.x, player.y);
+    if (d > far) return;
+    let a = egoAngle(x, y) + Math.PI / 2;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    if (Math.abs(a) < 0.45) return;                        // in plain sight
+    ctx.strokeStyle = `rgba(255,70,70,${0.35 + 0.6 * (1 - d / far)})`; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, R, a - Math.PI / 2 - 0.13, a - Math.PI / 2 + 0.13); ctx.stroke();
+  };
+  for (const r of rocks) if (!(r.dead > 0)) mark(r.x, r.y, 190);
+  for (const e of foes) if (['chase', 'aim', 'dash'].includes(e.state)) mark(e.x, e.y, 520);
+  if (boss && boss.state !== 'idle') mark(boss.x, boss.y, 700);
+}
+
 function drawExtras(P, on, k) {
   if (!use3D()) {
     for (const s of streams) {
@@ -2456,7 +2552,7 @@ function drawExtras(P, on, k) {
     const q = P(comet.x, comet.y, 10);
     if (comet.prog > 0) { ctx.strokeStyle = '#8df3ff'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(q[0], q[1], 62 * k, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, comet.prog)); ctx.stroke(); }
     if (!on(q) && mode === 'play') {
-      const a = Math.atan2(comet.y - player.y, comet.x - player.x);
+      const a = egoNow() ? egoAngle(comet.x, comet.y) : Math.atan2(comet.y - player.y, comet.x - player.x);
       const r = Math.min((W / 2 - 44) / Math.max(0.01, Math.abs(Math.cos(a))), (H / 2 - 130) / Math.max(0.01, Math.abs(Math.sin(a))));
       label('💫 ' + Math.round(dist(comet.x, comet.y, player.x, player.y) / 10) * 10 + ' m', W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, 16, '#8df3ff');
     }
@@ -2493,9 +2589,8 @@ function drawExtras(P, on, k) {
   if (boss) {
     const e = boss, q = P(e.x, e.y, 60);
     if (e.state === 'aim') {
-      const a = P(e.x, e.y, 6), b = P(e.x + e.ax * 640, e.y + e.ay * 640, 6);
       ctx.strokeStyle = `rgba(255,90,120,${S.reduceFlash ? 0.5 : 0.4 + 0.3 * Math.sin(time * 26)})`; ctx.lineWidth = 60 * k; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      groundLine(P, e.x, e.y, e.x + e.ax * 640, e.y + e.ay * 640, 6);
     }
     if (on(q)) {
       label('💜'.repeat(e.hp) + '🖤'.repeat(3 - e.hp), q[0], q[1] - 58 * k, 20);
@@ -2509,7 +2604,7 @@ function drawExtras(P, on, k) {
       // edge pointer, so the signal can be followed from anywhere
       const c = P(player.x, player.y, 0), z = P(sos.x, sos.y, 0);
       if (z[0] < 40 || z[0] > W - 40 || z[1] < 120 || z[1] > H - 40) {
-        const a = Math.atan2(sos.y - player.y, sos.x - player.x);
+        const a = egoNow() ? egoAngle(sos.x, sos.y) : Math.atan2(sos.y - player.y, sos.x - player.x);
         const r = Math.min((W / 2 - 44) / Math.max(0.01, Math.abs(Math.cos(a))), (H / 2 - 130) / Math.max(0.01, Math.abs(Math.sin(a))));
         label('🆘 ' + Math.round(dist(sos.x, sos.y, player.x, player.y) / 10) * 10 + ' m', W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, 15, '#ffb3b3');
       } else label('🆘', z[0], z[1] - 60 * k, 20 + Math.sin(time * 6) * 2);
@@ -2580,12 +2675,19 @@ function drawOverlay() {
   if (flash > 0) { ctx.fillStyle = `rgba(${flashColor},${flash})`; ctx.fillRect(0, 0, W, H); }
 
   // arrow home with travel time
-  const [sx, sy] = toScreen(0, 0);
+  const ego = egoNow();
+  let [sx, sy, sz] = toScreen(0, 0);
+  if (ego && sz >= 1) sx = -9999;
+  if (ego && sx >= 40 && sx <= W - 40 && Math.hypot(player.x, player.y) > bubbleR()) {        // the station is in sight: name it
+    const q = toScreen(0, 0, 190), secs = Math.ceil(Math.max(0, Math.hypot(player.x, player.y) - bubbleR()) / speed());
+    label('🏠 ' + secs + ' s', q[0], Math.max(130, q[1]), 16, warn ? '#ffb3b3' : '#fff');
+  }
   const m = 46, top = 150;
-  if (sx < m || sx > W - m || sy < top || sy > H - m) {
-    const a = Math.atan2(sy - H / 2, sx - W / 2);
+  if (ego && Math.hypot(player.x, player.y) < bubbleR()) { /* already home */ }
+  else if (sx < m || sx > W - m || (!ego && (sy < top || sy > H - m))) {
+    const a = ego ? egoAngle(0, 0) : Math.atan2(sy - H / 2, sx - W / 2);
     const k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - top + 40) / Math.abs(Math.sin(a) || 1e-6));
-    const ax = W / 2 + Math.cos(a) * k, ay = H / 2 + Math.sin(a) * k;
+    const ax = W / 2 + Math.cos(a) * (ego ? 78 : k), ay = ego ? H - 78 + Math.sin(a) * 62 : H / 2 + Math.sin(a) * k;      // first person: next to the compass
     ctx.save();
     ctx.translate(ax, ay); ctx.rotate(a);
     ctx.fillStyle = warn ? '#ff5252' : '#6fd8ff'; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.lineJoin = 'round';
@@ -2593,21 +2695,22 @@ function drawOverlay() {
     ctx.fill(); ctx.stroke();
     ctx.restore();
     const secs = Math.ceil(Math.max(0, Math.hypot(player.x, player.y) - bubbleR()) / speed());
-    label('🏠 ' + secs + ' s', ax - Math.cos(a) * 44, ay - Math.sin(a) * 34, 15, warn ? '#ffb3b3' : '#fff');
+    label('🏠 ' + secs + ' s', ego ? ax + (Math.cos(a) < 0 ? -48 : 48) : ax - Math.cos(a) * 44, ego ? ay : ay - Math.sin(a) * 34, 15, warn ? '#ffb3b3' : '#fff');
   }
 
   if (warn && (S.reduceFlash || Math.floor(time * 3) % 2 === 0)) {
-    label('⚠️ ' + t('warnReturn'), W / 2, H * 0.36, clamp(W / 16, 20, 34), '#ff6b6b');
+    label('⚠️ ' + t('warnReturn'), W / 2, H * (ego ? 0.64 : 0.36), clamp(W / 16, 20, 34), '#ff6b6b');
   }
 
   // radar
   if (has('radar')) {
-    const cx = 62, cy = H - 70, R = 50, range = 1700;
+    const cx = 62, cy = ego ? Math.min(H - 70, 290) : H - 70, R = 50, range = 1700;
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU);
     ctx.fillStyle = 'rgba(10,20,50,0.72)'; ctx.fill();
     ctx.clip();
-    const px = (x, y) => [cx + (x - player.x) / range * R, cy + (y - player.y) / range * R];
+    const rot = ego ? -look.yaw - Math.PI / 2 : 0, rc = Math.cos(rot), rs = Math.sin(rot);       // first person: ahead is up
+    const px = (x, y) => { const dx = (x - player.x) / range * R, dy = (y - player.y) / range * R; return [cx + dx * rc - dy * rs, cy + dx * rs + dy * rc]; };
     for (const z of zones) {
       const [x, y] = px(z.x, z.y);
       ctx.fillStyle = 'rgba(255,80,200,0.4)';

@@ -1,6 +1,6 @@
 # Sauerstern
 
-*Bau dein Zuhause zwischen den Sternen.* Ein Weltraumspiel mit Blick von oben für Browser, Handy und PC: Baue deine Raumstation aus, fliege ins All, sammle Material und komm zurück, bevor der Sauerstoff ausgeht.
+*Bau dein Zuhause zwischen den Sternen.* Ein Weltraumspiel für Browser, Handy und PC: Baue deine Raumstation aus, fliege ins All, sammle Material und komm zurück, bevor der Sauerstoff ausgeht.
 
 **Spielen:** https://johannesrabauer.github.io/k-space-work/
 
@@ -19,9 +19,9 @@
 - Was leuchtet, kann man sammeln. Dunkle, glühende Brocken mit rotem Ring tun weh.
 - Neues mit der Zeit: Wracks, Sternschnuppen, Frachter, ab Sektor 2 Wurmlöcher und ein Wächter, in Sektor 3 Schwarze Löcher, in 4 Luftblumen, in 5 Sternenströme, in 6 Glutregen, in 7 Kometen.
 - Sternsplitter für dauerhafte Verbesserungen und ein Tagesgeschenk, bei dem verpasste Tage nichts kosten.
-- 3D-Ansicht mit schräger Kamera (in den Einstellungen abschaltbar). Die ganze Fläche unter der Luftblase ist die Station: Durch acht Eingänge geht es zu Fuß hinein und wieder hinaus.
+- Drei Ansichten, jederzeit umschaltbar (Knopf rechts oder Taste V): 2D von oben, 3D mit schräger Kamera und Ego-Perspektive aus dem Helm mit sichtbaren Händen. Die ganze Fläche unter der Luftblase ist die Station: Durch acht Eingänge geht es zu Fuß hinein und wieder hinaus.
 
-Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
+Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. In der Ego-Perspektive: hoch/runter fliegen, links/rechts drehen, umsehen mit dem zweiten Finger oder nach einem Klick ins Bild mit der Maus (dann gehen A/D seitwärts). Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
 
 ## Lokal starten
 

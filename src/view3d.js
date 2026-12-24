@@ -90,6 +90,8 @@ let wreckObjs = [], wormObjs = [], holeObjs = [], fallPool = [], bossG = null, s
 let crewObjs = [], decorTicks = [], stageAnim = [], newModule = null, builtAt = -9, lastN = -1, lastSector = -1, orbs = null, holo = null, blinkers = [];
 let hospital = null, tidy = false;
 let airObjs = [], streamObjs = [], embers = [], cometG, sauer;
+let hands = null, skyStars, egoOn = false;
+const eyePos = new THREE.Vector3(), eyeQ = new THREE.Quaternion(), eyeE = new THREE.Euler(0, 0, 0, 'YXZ');
 let quality = 1, slowSum = 0, slowN = 0, lastFrame = 0;
 
 // Slow device: draw the 3D picture with fewer pixels instead of stuttering.
@@ -127,6 +129,12 @@ function buildStatic() {
   stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 7, sizeAttenuation: true, transparent: true, opacity: 0.9, depthWrite: false }));
   stars.frustumCulled = false;
   scene.add(stars);
+  // stars in every direction, for looking around in first person
+  const sp = new Float32Array(1500 * 3);
+  for (let i = 0; i < 1500; i++) { const u = Math.random() * 2 - 1, a = Math.random() * TAU, q = Math.sqrt(1 - u * u); sp[i * 3] = Math.cos(a) * q * 9500; sp[i * 3 + 1] = u * 9500; sp[i * 3 + 2] = Math.sin(a) * q * 9500; }
+  const sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  skyStars = new THREE.Points(sgeo, new THREE.PointsMaterial({ color: '#dfe8ff', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false }));
+  skyStars.frustumCulled = false; skyStars.visible = false; scene.add(skyStars);
 
   // far sky: clouds, a galaxy and planets hang at fixed places and drift slowly with the camera
   const far = (o, depth, x, y, par, spin = 0) => { farSky.push({ o, depth, x, y, par, spin }); scene.add(o); return o; };
@@ -638,11 +646,31 @@ function render(D) {
   camera.position.set(cx + Math.sin(az) * hd, cy + dist * Math.cos(tilt), cz + Math.cos(az) * hd);
   camera.lookAt(cx, cy, cz);
   camera.rotation.z += sh.roll;
+  // first person: the camera sits in the helmet and leaves it only while the station is shown off
+  const ego = D.ego && !title && !c ? D.ego : null, inHelmet = ego ? 1 - smooth(D.show) : 0;
+  if (ego) {
+    const pl = D.player, wk0 = pl.walkK || 0, sp0 = Math.min(1, Math.hypot(pl.vx, pl.vy) / 170);
+    const bob = ego.bob * (wk0 * Math.sin((pl.walkT || 0) * 0.2) * 1.3 * sp0 + (1 - wk0) * Math.sin(t * 1.3) * 1.1);
+    eyePos.set(pl.x + sh.x * 0.3, 25 + 17 * wk0 + bob + sh.y * 0.3, pl.y);
+    eyeE.set(ego.pitch, -ego.yaw - Math.PI / 2, sh.roll * 1.5); eyeQ.setFromEuler(eyeE);
+    camera.position.lerp(eyePos, inHelmet); camera.quaternion.slerp(eyeQ, inHelmet);
+  }
+  const fov = FOV + ((D.W < D.H ? 78 : 66) - FOV) * inHelmet, near = ego ? 3 : 10;
+  if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
 
   // far sky hangs in front of the camera and shifts a little with the flight
   const e = camera.matrixWorld.elements, half = Math.tan(FOV * Math.PI / 360), asp = Math.max(0.62, camera.aspect);
-  for (const f of farSky) {
+  skyStars.visible = !!ego;
+  if (ego) skyStars.position.copy(camera.position);
+  if (!!ego !== egoOn) { egoOn = !!ego; for (const f of farSky) if (!f.o.userData.star) f.o.scale.setScalar(egoOn ? 1.7 : 1); }
+  if (ego) for (const f of farSky) {                       // the same sky, but spread all around the horizon
+    const a = f.x * 2.6 - 1.2, h = f.y * 0.5 + 0.2, r = f.depth * Math.cos(h);
+    f.o.position.set(camera.position.x + Math.cos(a) * r, camera.position.y + Math.sin(h) * f.depth, camera.position.z + Math.sin(a) * r);
+    if (f.o.userData.card) { f.o.lookAt(camera.position); if (f.spin) f.o.rotateZ(t * f.spin * 3); }
+    if (f.o.userData.star) f.o.material.opacity = 0.55 + 0.4 * Math.sin(t * 1.7 + f.o.userData.tw);
+  }
+  else for (const f of farSky) {
     const h = f.depth * half, x = f.x * h * asp - cx * (1 - f.par) * 2.2, y = f.y * h + cz * (1 - f.par) * 2.2;
     f.o.position.set(e[12] + e[0] * x + e[4] * y - e[8] * f.depth, e[13] + e[1] * x + e[5] * y - e[9] * f.depth, e[14] + e[2] * x + e[6] * y - e[10] * f.depth);
     if (f.o.userData.card) { f.o.quaternion.copy(camera.quaternion); if (f.spin) f.o.rotateZ(t * f.spin * 3); }
@@ -815,7 +843,7 @@ function render(D) {
   // astronaut
   const p = D.player;
   const blink = p.inv > 0 && Math.floor(t * 16) % 2 === 1;
-  playerG.visible = !blink;
+  playerG.visible = !blink && inHelmet < 0.7;
   playerG.position.set(p.x, (6 + Math.sin(t * 3) * 2.5) * (1 - wk), p.y);
   playerG.rotation.order = 'YXZ';
   playerG.rotation.y = Math.PI / 2 - p.ang;
@@ -835,7 +863,7 @@ function render(D) {
   body.scale.set(0.82 * (1 + 0.14 * p.pop), 0.82 * (1 - 0.14 * p.pop), 0.82 * (1 + 0.14 * p.pop));
   flame.visible = p.thrust && D.mode === 'play';
   if (flame.visible) flame.scale.y = 16 + Math.sin(t * 40) * 5;
-  shieldMesh.visible = p.shield > 0 && !c;
+  shieldMesh.visible = p.shield > 0 && !c && inHelmet < 0.7;
   rocket.visible = tractor.visible = false;
   const ud = playerG.userData; ud.alarm.visible = false; playerG.scale.setScalar(1); playerG.rotation.z = 0;
   if (title) {                                             // circles the station on the title screen
@@ -849,6 +877,7 @@ function render(D) {
   for (let i = 0; i < n; i++) {
     const q = D.parts[i], k = 1 - q.t / q.life, c = col(q.color);
     partPos[i * 3] = q.x; partPos[i * 3 + 1] = q.h !== undefined ? q.h : 14 + q.size * 3 + (1 - k) * 14; partPos[i * 3 + 2] = q.y;
+    if (inHelmet > 0.5 && Math.hypot(q.x - p.x, q.y - p.y) < 55) partPos[i * 3 + 1] = -9000;       // a spark right at the visor would fill the screen
     partCol[i * 3] = c.r * k; partCol[i * 3 + 1] = c.g * k; partCol[i * 3 + 2] = c.b * k;
   }
   partPoints.geometry.setDrawRange(0, n);
@@ -857,9 +886,16 @@ function render(D) {
 
   // how many screen pixels one world unit covers next to the astronaut
   const a = project(p.x, p.y, 0), b = project(p.x + 10, p.y, 0);
-  ppu = Math.abs(b[0] - a[0]) / 10;
+  ppu = inHelmet > 0.5 ? Math.min(1.2, D.zoom) : Math.abs(b[0] - a[0]) / 10;
 
   renderer.render(scene, camera);
+  if (inHelmet > 0.65) {                                   // the hands are drawn on top, they never poke into walls
+    if (!hands) hands = K.makeHands();
+    hands.tick(D, t, sp);
+    renderer.autoClear = false; renderer.clearDepth();
+    renderer.render(hands.scene, hands.cam);
+    renderer.autoClear = true;
+  }
 }
 
 // the short film: running out of air, the rescue, and the way home
@@ -927,5 +963,6 @@ window.View3D = {
   get ppu() { return ppu; },
   get info() { return renderer.info.render; },
   render,
-  project
+  project,
+  get scene() { return scene; }
 };
