@@ -23,6 +23,14 @@
 
 Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. In der Ego-Perspektive: hoch/runter fliegen, links/rechts drehen, umsehen mit dem zweiten Finger oder nach einem Klick ins Bild mit der Maus (dann gehen A/D seitwärts). Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
 
+## Zu zweit spielen
+
+Auf dem Startbildschirm oder in den Einstellungen „Zu zweit spielen“ wählen. Einer öffnet einen Raum und bekommt einen Code mit fünf Zeichen, der andere gibt ihn ein oder öffnet den Einladungslink.
+
+- Gespielt wird an der Station des Gastgebers. Lager, Münzen und Baustelle gehören beiden. Der Spielstand des Gasts bleibt unberührt, er bringt Münzen und Fundstücke mit nach Hause.
+- Dicht beieinander teilen sich beide die Luft, und Wracks sind zu zweit doppelt so schnell geborgen.
+- Es gibt keinen eigenen Server: Die Browser verbinden sich direkt (WebRTC). Nur zum Finden über den Code dient der kostenlose öffentliche Vermittler von [PeerJS](https://peerjs.com). In streng abgeschotteten Netzen kann die direkte Verbindung scheitern.
+
 ## Lokal starten
 
 Das Spiel besteht nur aus statischen Dateien, ohne Build-Schritt:
@@ -40,3 +48,4 @@ Jeder Push auf `main` veröffentlicht das Spiel automatisch über GitHub Actions
 ## Fremdcode
 
 Die 3D-Ansicht nutzt [three.js](https://threejs.org) (MIT-Lizenz), abgelegt in `vendor/`.
+Der Koop-Modus nutzt [PeerJS](https://peerjs.com) (MIT-Lizenz), ebenfalls in `vendor/`.

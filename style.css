@@ -402,3 +402,13 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: none;
 body.ego #toast { bottom: auto; top: 34%; }
 @media (max-width: 480px) { body.ego #toast { top: 44%; } }
 @media (max-height: 520px) { body.ego #toast { top: 52%; } }
+
+#coop { display: block; margin-top: 8px; padding: 4px 12px; border-radius: 14px; border: 3px solid #1c2444; background: #7fd6ff; color: #1c2444; font: inherit; font-weight: 900; font-size: 14px; pointer-events: auto; cursor: pointer; }
+#coop[hidden] { display: none; }
+.code { display: flex; justify-content: center; gap: 8px; margin: 12px 0 16px; user-select: text; }
+.code b { display: grid; place-items: center; width: 52px; height: 62px; background: #fff; border: 4px solid #1c2444; border-radius: 14px; font-size: 34px; box-shadow: 0 4px 0 #1c2444; }
+.join { display: flex; gap: 10px; margin-top: 14px; }
+.join input { flex: 1; min-width: 0; padding: 8px 12px; border: 3px solid #1c2444; border-radius: 14px; font: inherit; font-size: 24px; font-weight: 900; letter-spacing: 0.18em; text-transform: uppercase; text-align: center; background: #fff; color: #1c2444; }
+.join input:focus-visible, #coop:focus-visible { outline: 4px solid #35c8f5; outline-offset: 2px; }
+.join input::placeholder { color: #b9c2d6; }
+.warnbox { background: #ffe1dc; border: 3px solid #ff7b6b; border-radius: 14px; padding: 8px 12px; font-weight: 700; }
