@@ -1040,7 +1040,7 @@ $('modalBody').addEventListener('click', e => {
   if (act === 'share') { shareRoom(btn); return; }
   if (isGuest() && ['next', 'galaxy'].includes(act)) return;
   if (act === 'start') {
-    if (duo() && !net.on) { openPanel('coop'); if (duo().bound && net.state !== 'waiting') meetPartner(); return; }
+    if (duo() && !net.on) { openPanel('coop'); if (duo().bound && net.state !== 'waiting' && net.state !== 'linked') meetPartner(); return; }
     // with the backup on, first look whether another device has played on
     if (Cloud.on && !Cloud.live && !net.role && !syncAsked) {
       syncAsked = syncWait = true;
@@ -2319,6 +2319,8 @@ const guestHears = {
     net.who = Saves.cleanName(who); net.duoId = Saves.okId(id) ? id : null; net.rev = num(rev);
     const rec = net.duoId && Saves.get(net.duoId);
     raw('hi', Saves.me, rec ? rec.rev : -1);
+    net.state = 'linked';                                // the world follows once the host takes off
+    if (panel === 'coop') renderPanel();
   },
   give() { const rec = !net.on && net.duoId && Saves.get(net.duoId); if (rec) raw('save', rec.data, rec.rev); },
   other() { leaveCoop('other'); },
@@ -2595,6 +2597,8 @@ function coopPanel() {
   const back = net.back && net.back.kept ? `<div class="row"><span class="ico">🤝</span><div class="grow"><b>${t('duoKept')}</b><small>${t('duoKeptSub')}</small></div></div>` : net.back ? `<div class="row"><span class="ico">🎒</span><div class="grow"><b>${t('coopLoot')}</b><small>+${net.back.coins} 🪙${net.back.n ? ' · +' + net.back.n + ' 🎁' : ''}</small></div></div>` : '';
   const play = mode === 'title' && (!d || net.on) ? `<button class="btn big green" data-act="start">▶ ${t(net.on ? 'coopGo' : 'coopAhead')}</button>` : '';
   if (net.state === 'opening' || net.state === 'joining') return `<div class="bigico">📡</div><p class="center">${t(net.state === 'opening' ? 'coopOpening' : 'coopJoining')}</p><p class="center"><button class="btn" data-act="leave">${t('cancel')}</button></p>`;
+  if (net.state === 'linked') return `<div class="bigico">🤝</div><p class="center"><b>${t('coopLinked', { w: esc(net.who || t('partner')) })}</b></p><p class="center"><small>${t('coopLinkedSub', { w: esc(net.who || t('partner')) })}</small></p>
+    <p class="center"><button class="btn red" data-act="leave">${t('cancel')}</button></p>`;
   if (net.state === 'waiting' && net.room === 'meet') return `<div class="bigico">📡</div><p class="center"><b>${t('duoWait', { w: esc(duoWho()) })}</b></p><p class="center"><small>${t('duoWaitSub', { w: esc(duoWho()) })}</small></p>
     <p class="center"><button class="btn red" data-act="leave">${t('cancel')}</button></p>`;
   if (net.state === 'waiting') return `<p class="center">${t('coopTell')}</p><div class="code" aria-label="${[...net.code].join(' ')}">${[...net.code].map(c => `<b>${c}</b>`).join('')}</div>
