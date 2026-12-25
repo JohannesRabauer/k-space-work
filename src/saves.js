@@ -1,5 +1,5 @@
 /* Several saved games on this device. A record is {id, n, name, duo, rev, last, data}:
-   duo = 0 for a game of one's own, or {who, bound} for a station that belongs to two players. Both keep a
+   duo = 0 for a game of one's own, or {who, bound} for a station that belongs to up to four players. All keep a
    full copy under the same id, and the copy with the higher rev is the newer one. */
 (() => {
 'use strict';
@@ -12,6 +12,7 @@ let mem = null, active = null;
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(n => ABC[n % ABC.length]).join('');
 const okId = id => typeof id === 'string' && /^[a-z0-9]{8,60}$/.test(id);
 const cleanName = s => (typeof s === 'string' ? s : '').replace(/[<>&"'`\\\u0000-\u001f]/g, '').trim().slice(0, 18);
+const cleanWho = s => (typeof s === 'string' ? s : '').split(', ').map(cleanName).filter(Boolean).slice(0, 3).join(', ');      // the others of a shared station
 const empty = () => ({ v: 2, cur: null, set: {}, me: '', recs: [], gone: {} });
 const progress = d => JSON.stringify(d, (k, v) => (QUIET.includes(k) ? undefined : v));
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
@@ -21,7 +22,7 @@ function cleanRec(r) {
   if (!obj(r) || !okId(r.id) || !obj(r.data)) return null;
   const n = (v, d) => (Number.isFinite(v) && v >= 0 ? v : d);
   return { id: r.id, n: Math.floor(n(r.n, 1)), name: cleanName(r.name), copy: r.copy ? 1 : 0, rev: Math.floor(n(r.rev, 0)), last: n(r.last, 0), data: api.cleanData(r.data),
-    duo: obj(r.duo) ? { who: cleanName(r.duo.who), bound: r.duo.bound ? 1 : 0 } : 0 };
+    duo: obj(r.duo) ? { who: cleanWho(r.duo.who), bound: r.duo.bound ? 1 : 0 } : 0 };
 }
 function cleanGone(g) {
   const out = {};

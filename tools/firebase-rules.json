@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "r": {
+      "$room": {
+        ".read": "$room.matches(/^[a-f0-9]{40}$/)",
+        ".write": "$room.matches(/^[a-f0-9]{40}$/)",
+        ".validate": "newData.hasChildren()",
+        "h": { "$n": { ".validate": "$n.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().length < 60000" } },
+        "g": { "$n": { ".validate": "$n.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().length < 60000" } },
+        "here": { "$who": { ".validate": "($who == 'h' || $who == 'g') && newData.isNumber()" } },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

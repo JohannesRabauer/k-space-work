@@ -23,17 +23,18 @@
 
 Steuerung: Finger oder Maus ziehen, oder WASD / Pfeiltasten. In der Ego-Perspektive: hoch/runter fliegen, links/rechts drehen, umsehen mit dem zweiten Finger oder nach einem Klick ins Bild mit der Maus (dann gehen A/D seitwärts). Sprache (Deutsch/Englisch) und Ton lassen sich im Spiel umstellen.
 
-## Zu zweit spielen
+## Zusammen spielen (bis zu 4 Spieler)
 
-Auf dem Startbildschirm oder in den Einstellungen „Zu zweit spielen“ wählen. Einer öffnet einen Raum und bekommt einen Code mit fünf Zeichen, der andere gibt ihn ein oder öffnet den Einladungslink.
+Auf dem Startbildschirm oder in den Einstellungen „Zusammen spielen“ wählen. Einer öffnet einen Raum und bekommt einen Code mit fünf Zeichen, bis zu drei andere geben ihn ein oder öffnen den Einladungslink. Dazukommen geht auch mitten im Spiel.
 
-- Gespielt wird an der Station des Gastgebers. Lager, Münzen und Baustelle gehören beiden. Der Spielstand des Gasts bleibt unberührt, er bringt Münzen und Fundstücke mit nach Hause.
-- Dicht beieinander teilen sich beide die Luft, und Wracks sind zu zweit doppelt so schnell geborgen.
-- Es gibt keinen eigenen Server: Die Browser verbinden sich direkt (WebRTC). Nur zum Finden über den Code dient der kostenlose öffentliche Vermittler von [PeerJS](https://peerjs.com). In streng abgeschotteten Netzen kann die direkte Verbindung scheitern.
+- Gespielt wird an der Station des Gastgebers. Lager, Münzen und Baustelle gehören allen. Die Spielstände der Gäste bleiben unberührt, sie bringen Münzen und Fundstücke mit nach Hause.
+- Dicht beieinander teilen sich die Astronauten die Luft, und Wracks sind gemeinsam schneller geborgen.
+- Es gibt keinen eigenen Server: Die Browser verbinden sich direkt (WebRTC). Nur zum Finden über den Code dient der kostenlose öffentliche Vermittler von [PeerJS](https://peerjs.com). 
+- Klappt die direkte Verbindung nach vier Sekunden nicht, laufen die Nachrichten über eine kostenlose Firebase-Datenbank (Projekt `sauerstern-game`, Spark-Tarif ohne Abrechnungskonto; Zugriffsregeln in `tools/firebase-rules.json`). Ist deren Gratis-Kontingent aufgebraucht, geht bis zum nächsten Monat nur die direkte Verbindung.
 
 ### Partner-Stationen
 
-Eine Partner-Station gehört genau zwei Spielern. Beim ersten Mal verbinden sie sich mit einem Code, danach finden sich ihre Geräte von selbst: Beide öffnen die Station und tippen auf „Verbinden“. Beide speichern die ganze Station, und beim Verbinden gilt die neuere Fassung.
+Eine Partner-Station gehört zwei bis vier Spielern. Beim ersten Mal verbinden sie sich mit einem Code, danach finden sich ihre Geräte von selbst: Alle öffnen die Station und tippen auf „Verbinden“. Alle speichern die ganze Station, und beim Verbinden gilt die neuere Fassung.
 
 ## Spielstände und Google Drive
 
@@ -59,4 +60,4 @@ Jeder Push auf `main` veröffentlicht das Spiel automatisch über GitHub Actions
 ## Fremdcode
 
 Die 3D-Ansicht nutzt [three.js](https://threejs.org) (MIT-Lizenz), abgelegt in `vendor/`.
-Der Koop-Modus nutzt [PeerJS](https://peerjs.com) (MIT-Lizenz), ebenfalls in `vendor/`.
+Der Koop-Modus nutzt [PeerJS](https://peerjs.com) (MIT-Lizenz) und für den Umweg das [Firebase SDK](https://firebase.google.com) (Apache-2.0), ebenfalls in `vendor/`.

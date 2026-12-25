@@ -90,7 +90,8 @@ let wreckObjs = [], wormObjs = [], holeObjs = [], fallPool = [], bossG = null, s
 let crewObjs = [], decorTicks = [], stageAnim = [], newModule = null, builtAt = -9, lastN = -1, lastSector = -1, orbs = null, holo = null, blinkers = [];
 let hospital = null, tidy = false;
 let airObjs = [], streamObjs = [], embers = [], cometG, sauer;
-let mateG = null, mateShield, hands = null, skyStars, egoOn = false;
+const mateGs = [];
+let hands = null, skyStars, egoOn = false;
 const eyePos = new THREE.Vector3(), eyeQ = new THREE.Quaternion(), eyeE = new THREE.Euler(0, 0, 0, 'YXZ');
 let quality = 1, slowSum = 0, slowN = 0, lastFrame = 0;
 
@@ -872,21 +873,24 @@ function render(D) {
   }
   if (c) filmPose(D, c, p, t, smooth);
 
-  // the co-op partner, in a blue suit
-  if (D.mate && !mateG) {
-    mateG = K.bake(K.makeAstro('#7fd6ff')); mateG.rotation.order = 'YXZ'; scene.add(mateG);
-    mateShield = mesh(G.sphere, basic('#8cbeff', { transparent: true, opacity: 0.22, depthWrite: false }), 0, 22, 0); mateShield.scale.setScalar(30); mateG.add(mateShield);
+  // the others, each in a suit of their own colour
+  for (const m of D.mates) {
+    if (mateGs[m.slot]) continue;
+    const g = mateGs[m.slot] = K.bake(K.makeAstro(D.mateColors[m.slot])); g.rotation.order = 'YXZ'; scene.add(g);
+    const sh = g.userData.bubble = mesh(G.sphere, basic('#8cbeff', { transparent: true, opacity: 0.22, depthWrite: false }), 0, 22, 0); sh.scale.setScalar(30); g.add(sh);
   }
-  if (mateG) mateG.visible = !!D.mate && !(D.mate.inv > 0 && Math.floor(t * 16) % 2 === 1);
-  if (D.mate) {
-    const m = D.mate, u = mateG.userData, k = m.walkK, v = Math.min(1, Math.hypot(m.vx, m.vy) / 200), sw = Math.sin(m.walkT * 0.2) * 0.75 * k * Math.min(1, v * 3), b = m.buildT > 0;
-    mateG.position.set(m.x, (6 + Math.sin(t * 3 + 2) * 2.5) * (1 - k) + (b ? Math.abs(Math.sin(t * 22)) * 1.5 : 0), m.y);
+  mateGs.forEach((mateG, slot) => {
+    const m = D.mates.find(q => q.slot === slot);
+    mateG.visible = !!m && !(m.inv > 0 && Math.floor(t * 16) % 2 === 1);
+    if (!m) return;
+    const u = mateG.userData, k = m.walkK, v = Math.min(1, Math.hypot(m.vx, m.vy) / 200), sw = Math.sin(m.walkT * 0.2) * 0.75 * k * Math.min(1, v * 3), b = m.buildT > 0;
+    mateG.position.set(m.x, (6 + Math.sin(t * 3 + 2 + slot) * 2.5) * (1 - k) + (b ? Math.abs(Math.sin(t * 22)) * 1.5 : 0), m.y);
     mateG.rotation.y = Math.PI / 2 - m.ang; mateG.rotation.x += (v * 0.6 * (1 - k) - mateG.rotation.x) * 0.2;
     u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw;
     u.arms[0].rotation.x = -0.5 * (1 - k) - sw * 0.8; u.arms[1].rotation.x = b ? -1.5 + Math.sin(t * 22) * 0.75 : -0.5 * (1 - k) + sw * 0.8;
     if (D.show > 0 && k > 0.5) { u.arms[0].rotation.x = u.arms[1].rotation.x = -2.7; mateG.position.y = Math.abs(Math.sin(t * 8)) * 9; }
-    u.hammer.visible = b; u.flame.visible = m.thrust && k < 0.5; u.flame.scale.y = 16 + Math.sin(t * 40) * 5; mateShield.visible = m.shield > 0;
-  }
+    u.hammer.visible = b; u.flame.visible = m.thrust && k < 0.5; u.flame.scale.y = 16 + Math.sin(t * 40) * 5; u.bubble.visible = m.shield > 0;
+  });
 
   // particles
   const n = Math.min(D.parts.length, MAX_PARTS);

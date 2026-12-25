@@ -27,11 +27,12 @@ h1, h2 { color: #ffd84d; line-height: 1.25; } h2 { margin-top: 32px; font-size: 
 <li>Rechtsgrundlage ist deine Einwilligung. Du kannst sie jederzeit widerrufen: „Abmelden“ vergisst die Anmeldung auf diesem Gerät, „Sicherung löschen“ entfernt die Datei. Den Zugriff ganz entziehen kannst du in den <a href="https://myaccount.google.com/connections">Einstellungen deines Google-Kontos</a>.</li>
 <li>Für Google gilt die <a href="https://policies.google.com/privacy?hl=de">Datenschutzerklärung von Google</a>. Bist du noch zu jung, um selbst zuzustimmen (in Deutschland unter 16), frag bitte vorher deine Eltern.</li>
 </ul>
-<h2>Zu zweit spielen (freiwillig)</h2>
+<h2>Zusammen spielen (freiwillig)</h2>
 <ul>
-<li>Eure Geräte verbinden sich direkt und sehen dabei gegenseitig ihre IP-Adresse. Spiel nur mit Leuten, die du kennst.</li>
+<li>Eure Geräte verbinden sich möglichst direkt und sehen dabei gegenseitig ihre IP-Adresse. Spiel nur mit Leuten, die du kennst.</li>
 <li>Damit sie sich finden, fragt das Spiel den öffentlichen Vermittler von <a href="https://peerjs.com">PeerJS</a> und Adressdienste von Google und Cloudflare. Diese erfahren deine IP-Adresse, aber keine Spielinhalte.</li>
-<li>Dein Partner bekommt deinen Spielernamen. Eine Partner-Station wird bei euch beiden gespeichert, auf Wunsch jeweils auch im eigenen Google Drive.</li>
+<li>Klappt die direkte Verbindung nicht, laufen die Spieldaten (Positionen, Spielstand der gemeinsamen Station, euer Spielername) über eine Datenbank von <a href="https://firebase.google.com/support/privacy">Google Firebase</a> in Belgien. Dabei erfährt Google auch eure IP-Adresse. Der Raum hat eine zufällige geheime Adresse und wird gelöscht, sobald die Verbindung endet.</li>
+<li>Deine Mitspieler bekommen deinen Spielernamen. Eine Partner-Station wird bei euch allen gespeichert, auf Wunsch jeweils auch im eigenen Google Drive.</li>
 </ul>
 <h2>Hosting</h2>
 <p>Die Seite liegt bei GitHub Pages. GitHub verarbeitet dabei technisch nötige Daten wie deine IP-Adresse, siehe die <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</p>
@@ -55,9 +56,10 @@ h1, h2 { color: #ffd84d; line-height: 1.25; } h2 { margin-top: 32px; font-size: 
 </ul>
 <h2>Playing together (optional)</h2>
 <ul>
-<li>Your devices connect directly and see each other's IP address. Only play with people you know.</li>
+<li>Your devices connect directly where possible and see each other's IP address. Only play with people you know.</li>
 <li>To find each other, the game asks the public broker of <a href="https://peerjs.com">PeerJS</a> and address services of Google and Cloudflare. They learn your IP address, but nothing about your game.</li>
-<li>Your partner receives your player name. A partner station is saved on both devices and, if wanted, in each player's own Google Drive.</li>
+<li>If the direct connection fails, the game data (positions, the saved game of the shared station, your player name) travels through a <a href="https://firebase.google.com/support/privacy">Google Firebase</a> database in Belgium. Google then learns your IP address as well. The room has a random secret address and is deleted as soon as the connection ends.</li>
+<li>The other players receive your player name. A partner station is saved on all your devices and, if wanted, in each player's own Google Drive.</li>
 </ul>
 <h2>Hosting</h2>
 <p>The site is hosted on GitHub Pages. GitHub processes technically necessary data such as your IP address; see <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
